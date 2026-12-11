@@ -37,7 +37,7 @@ DiagramPad의 Mermaid·PlantUML 편집 경험(코드 에디터 + 실시간 previ
 
 ### Runtime
 
-- 배포 단위: Git 레포 하나 = 플러그인 하나. 레포 루트에 `orca-plugin.json`이 있고, 설치는 `orca plugin install byron1st/diagrampad-orca`, 개발은 `orca plugin dev load <repo>`로 한다. 설치 시 빌드 단계가 없으므로 `editor/` 빌드 결과물을 커밋한다.
+- 배포 단위: Git 레포 하나 = 플러그인 하나. 레포 루트에 `orca-plugin.json`이 있고, 설치는 `orca plugin install byron1st/diagrampad-orca-plugin`, 개발은 `orca plugin dev load <repo>`로 한다. 설치 시 빌드 단계가 없으므로 `editor/` 빌드 결과물을 커밋한다.
 - 실행 위치: Orca 데스크톱 앱의 isolated frame(`frame: "isolated"`). 브라우저 클라이언트나 isolated frame을 끈 데스크톱에서는 Orca가 Source로 연다. 프레임은 opaque origin, CSP `default-src 'self'`, 네트워크 차단, `navigator.clipboard` 거부, 다운로드 취소 환경이다. 워커(`worker-src 'self' blob:`)와 `wasm-unsafe-eval`은 허용된다.
 - Custom editor 3개(manifest `contributes.customEditors`):
 

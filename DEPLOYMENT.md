@@ -99,7 +99,7 @@ Settings → Plugins에서 "Turn on plugins"를 누른 뒤 "Development folders�
 GitHub 웹에서 Settings → General → Danger Zone → Change repository visibility → Public을 고른다. CLI로는 다음과 같다.
 
 ```sh
-gh repo edit byron1st/diagrampad-orca --visibility public --accept-visibility-change-consequences
+gh repo edit byron1st/diagrampad-orca-plugin --visibility public --accept-visibility-change-consequences
 ```
 
 되돌리기 어려운 작업이다. 한 번 공개된 코드는 다른 사람이 이미 복제했을 수 있다.
@@ -119,12 +119,12 @@ gh repo edit byron1st/diagrampad-orca --visibility public --accept-visibility-ch
 3. 레포에 `orca-plugin` topic을 단다.
 
    ```sh
-   gh repo edit byron1st/diagrampad-orca --add-topic orca-plugin
+   gh repo edit byron1st/diagrampad-orca-plugin --add-topic orca-plugin
    ```
 
-4. 등재 상태를 확인한다: `https://orca.dev/plugins/byron1st/diagrampad-orca`. 문서에 따라 `https://www.onorca.dev/plugins/byron1st/diagrampad-orca`로 적힌 곳도 있다.
+4. 등재 상태를 확인한다: `https://onorca.dev/plugins/byron1st/diagrampad-orca-plugin`. 아직 검사 전이면 "Waiting for the indexer"가, 거부되면 그 이유가 나온다.
    - 커뮤니티 플러그인은 사람이 리뷰하지 않고 자동 검사만 거친다. 최신 Orca에 없는 host 메서드를 쓰면 그 메서드가 출시될 때까지 등재가 보류된다.
-   - 등재까지 걸리는 시간은 문서에 나와 있지 않다.
+   - 등재까지는 보통 1시간 안이다. 인덱서가 30분마다 돌고, GitHub 검색에 새 topic이 반영되기까지 몇 분이 더 걸릴 수 있다(`onorca.dev/plugins/add`, 2026-12-11 확인).
 
 ### 2-5. 버전 올리기
 
@@ -139,14 +139,12 @@ gh repo edit byron1st/diagrampad-orca --visibility public --accept-visibility-ch
 
 - Settings → Plugins에서 카탈로그 `community`를 고르고 DiagramPad를 찾아 Install을 누른다. 오래된 Orca에서는 Settings → Plugins → Add marketplace(또는 ⋯ → "Catalog sources…")에 `https://github.com/stablyai/orca-community-plugins.git`, ref `main`을 추가한다.
 - 링크: `orca://plugins/byron1st.diagrampad?catalog=community` 또는 `https://orca.dev/plugins/byron1st.diagrampad?catalog=community`
-- Git으로 직접 설치: `orca plugin install byron1st/diagrampad-orca`, 이후 `orca plugin update`
+- Git으로 직접 설치: `orca plugin install byron1st/diagrampad-orca-plugin`, 이후 `orca plugin update`
 - 문제 신고: 플러그인 페이지의 "Report this plugin"
 
 ## 확인하지 못한 것
 
 - `orca` CLI 설치 방법은 문서에 없다.
-- 등재까지 걸리는 시간도 문서에 없다.
-- `orca.dev`와 `onorca.dev` 중 어느 쪽이 현재 디렉터리 주소인지 확인하지 못했다. 두 문서가 서로 다르게 적는다.
 
 ## 출처
 
