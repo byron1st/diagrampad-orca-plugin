@@ -1,0 +1,51 @@
+/*
+ * Dev host only: stands in for the --orca-* variables Orca injects into its frames, so the vite dev
+ * server and E2E look like Orca. Only the dev server loads it: the production build leaves the dev host out.
+ */
+html.light {
+  --orca-background: #ffffff;
+  --orca-foreground: #0a0a0a;
+  --orca-card: #ffffff;
+  --orca-card-foreground: #0a0a0a;
+  --orca-popover: #ffffff;
+  --orca-popover-foreground: #0a0a0a;
+  --orca-primary: #171717;
+  --orca-primary-foreground: #fafafa;
+  --orca-secondary: #f5f5f5;
+  --orca-secondary-foreground: #171717;
+  --orca-muted: #f5f5f5;
+  --orca-muted-foreground: #737373;
+  --orca-accent: #f5f5f5;
+  --orca-accent-foreground: #171717;
+  --orca-destructive: #dc2626;
+  --orca-border: #e5e5e5;
+  --orca-input: #e5e5e5;
+  --orca-ring: #a3a3a3;
+}
+
+html.dark {
+  --orca-background: #0a0a0a;
+  --orca-foreground: #fafafa;
+  --orca-card: #171717;
+  --orca-card-foreground: #fafafa;
+  --orca-popover: #171717;
+  --orca-popover-foreground: #fafafa;
+  --orca-primary: #e5e5e5;
+  --orca-primary-foreground: #171717;
+  --orca-secondary: #262626;
+  --orca-secondary-foreground: #fafafa;
+  --orca-muted: #262626;
+  --orca-muted-foreground: #a3a3a3;
+  --orca-accent: #262626;
+  --orca-accent-foreground: #fafafa;
+  --orca-destructive: #f87171;
+  --orca-border: #2e2e2e;
+  --orca-input: #2e2e2e;
+  --orca-ring: #737373;
+}
+
+html {
+  --orca-radius: 0.5rem;
+  --orca-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --orca-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}

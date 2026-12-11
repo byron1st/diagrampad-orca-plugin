@@ -1,0 +1,92 @@
+{
+  "manifestVersion": 2,
+  "id": "diagrampad",
+  "name": "DiagramPad",
+  "version": "0.1.0",
+  "description": "Mermaid and PlantUML editing with a live preview, render errors and SVG/PNG export, for .mmd, .puml and diagram blocks in Markdown files.",
+  "author": {
+    "name": "byron1st",
+    "url": "https://github.com/byron1st"
+  },
+  "repository": "https://github.com/byron1st/diagrampad-orca",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "sandboxed-ui",
+  "pluginApi": 1,
+  "icon": "icon.png",
+  "capabilities": [{ "kind": "settings:own" }],
+  "contributes": {
+    "customEditors": [
+      {
+        "id": "mermaid",
+        "title": "DiagramPad",
+        "extensions": [".mmd", ".mermaid"],
+        "entry": "editor/mermaid.html",
+        "priority": "default",
+        "contentKind": "text",
+        "frame": "isolated"
+      },
+      {
+        "id": "plantuml",
+        "title": "DiagramPad",
+        "extensions": [".puml", ".plantuml", ".pu", ".iuml", ".wsd"],
+        "entry": "editor/plantuml.html",
+        "priority": "default",
+        "contentKind": "text",
+        "frame": "isolated"
+      },
+      {
+        "id": "markdown",
+        "title": "DiagramPad",
+        "extensions": [".md"],
+        "entry": "editor/markdown.html",
+        "priority": "option",
+        "contentKind": "text",
+        "frame": "isolated"
+      }
+    ],
+    "settings": [
+      {
+        "key": "layout",
+        "title": "Layout",
+        "description": "Editor and preview side by side, stacked, or one at a time.",
+        "type": "string",
+        "enum": ["columns", "rows", "single"],
+        "default": "columns"
+      },
+      {
+        "key": "columnsRatio",
+        "title": "Editor width (side by side)",
+        "description": "The editor's share of the width, 0.2 to 0.8.",
+        "type": "number",
+        "minimum": 0.2,
+        "maximum": 0.8,
+        "default": 0.444
+      },
+      {
+        "key": "rowsRatio",
+        "title": "Editor height (stacked)",
+        "description": "The editor's share of the height, 0.2 to 0.8.",
+        "type": "number",
+        "minimum": 0.2,
+        "maximum": 0.8,
+        "default": 0.444
+      },
+      {
+        "key": "singlePane",
+        "title": "Pane shown in the single layout",
+        "type": "string",
+        "enum": ["source", "preview"],
+        "default": "source"
+      },
+      {
+        "key": "wordWrap",
+        "title": "Word wrap",
+        "type": "boolean",
+        "default": false
+      }
+    ]
+  }
+}

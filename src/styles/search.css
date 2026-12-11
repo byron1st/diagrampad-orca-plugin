@@ -1,0 +1,53 @@
+/*
+ * CodeMirror find/replace panel, from mermaid-studio main.css (.cm-panels, .cm-searchMatch,
+ * .cm-searchMatch-selected, .cm-selectionMatch) with --app-* mapped to --orca-* and the warning
+ * color to the Workbench --dp-warning (see docs/VENDORED.md).
+ */
+
+.code-editor .cm-selectionMatch {
+  background: color-mix(in srgb, var(--orca-primary) 16%, transparent);
+}
+
+.code-editor .cm-panels {
+  background: var(--orca-card);
+  color: var(--orca-card-foreground, var(--orca-foreground));
+  border-color: var(--orca-border);
+}
+
+.code-editor .cm-panels input,
+.code-editor .cm-panels button,
+.code-editor .cm-panels label {
+  font-family: var(--orca-font-sans);
+  font-size: 12px;
+  color: var(--orca-foreground);
+}
+
+.code-editor .cm-panels input[type="text"],
+.code-editor .cm-panels input:not([type]) {
+  background: var(--orca-background);
+  border: 1px solid var(--orca-input);
+  border-radius: calc(var(--orca-radius) - 2px);
+  padding: 2px 6px;
+}
+
+.code-editor .cm-panels button {
+  background: var(--orca-card);
+  border: 1px solid var(--orca-border);
+  border-radius: calc(var(--orca-radius) - 2px);
+  background-image: none;
+  cursor: pointer;
+}
+
+.code-editor .cm-panels button:hover {
+  background: var(--orca-accent);
+  color: var(--orca-accent-foreground, var(--orca-foreground));
+}
+
+.code-editor .cm-searchMatch {
+  background: color-mix(in srgb, var(--dp-warning) 30%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--dp-warning) 60%, transparent);
+}
+
+.code-editor .cm-searchMatch.cm-searchMatch-selected {
+  background: color-mix(in srgb, var(--orca-primary) 35%, transparent);
+}

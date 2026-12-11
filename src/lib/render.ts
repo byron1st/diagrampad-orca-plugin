@@ -1,0 +1,114 @@
+import mermaid, { type MermaidConfig } from "mermaid";
+import { diagramFontFamily, loadDiagramFont } from "./diagramFont";
+import { diagramPadConfig, withFontFamily } from "./diagramTheme";
+import type { RenderError, RenderOutcome } from "./syntax";
+
+/**
+ * The DiagramPad theme; htmlLabels: false keeps labels as SVG <text> so the SVG-to-PNG canvas path keeps text.
+ * Sequence diagrams keep Mermaid's bottom actors (mirrorActors) so they do not look cut off.
+ */
+export const renderConfig: MermaidConfig = { ...diagramPadConfig, htmlLabels: false, sequence: { ...diagramPadConfig.sequence, mirrorActors: true } };
+
+// mermaid.initialize is global; run it once.
+let initialized = false;
+let counter = 0;
+
+function init(): void {
+  if (initialized) return;
+  // Orca's UI font, read now rather than at import: the frame's --orca-* variables are in place by the first render.
+  mermaid.initialize(withFontFamily(renderConfig, diagramFontFamily()));
+  initialized = true;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+/**
+ * Turns a Mermaid failure into a one-line message plus the error position. Jison-based grammars
+ * (flowchart, sequence, …) expose `hash.loc`; Langium-based ones (pie, gitGraph, …) do not.
+ */
+export function toRenderError(error: unknown): RenderError {
+  const raw = error instanceof Error ? error.message : String(error);
+  const lines = raw
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  let message = lines[0] ?? "Rendering failed.";
+  // Jison messages start with "Parse error on line N:" and a source excerpt; the last line says what was expected.
+  if (/^Parse error on line \d+:?$/.test(message) && lines.length > 1) message = lines[lines.length - 1];
+
+  const hash = isRecord(error) && isRecord(error.hash) ? error.hash : undefined;
+  const loc = hash && isRecord(hash.loc) ? hash.loc : undefined;
+  const line =
+    typeof loc?.first_line === "number" ? loc.first_line : typeof hash?.line === "number" ? hash.line + 1 : undefined;
+  const column = line !== undefined && typeof loc?.first_column === "number" ? loc.first_column : undefined;
+  return { message, ...(line !== undefined && { line }), ...(column !== undefined && { column }) };
+}
+
+/**
+ * Mermaid parses the source after dropping leading front matter, blank lines and %% comments or
+ * directives, so its line 1 is the first diagram line. Returns how many source lines precede it.
+ */
+export function sourceLineOffset(code: string): number {
+  const lines = code.split("\n");
+  let i = 0;
+  if (lines[0]?.trim() === "---") {
+    const end = lines.findIndex((line, index) => index > 0 && line.trim() === "---");
+    if (end > 0) i = end + 1;
+  }
+  while (i < lines.length) {
+    const line = lines[i].trim();
+    if (line.startsWith("%%{") && !line.includes("}%%")) {
+      // A multi-line directive runs until its closing }%%.
+      while (i < lines.length && !lines[i].includes("}%%")) i += 1;
+      i += 1;
+    } else if (line === "" || line.startsWith("%%")) i += 1;
+    else break;
+  }
+  return i;
+}
+
+// Mirrors Mermaid's cleanupComments regex /^\s*%%(?!{)[^\n]+\n?/gm; directives (%%{) are kept.
+const isComment = (line: string): boolean => /^\s*%%(?!\{)[^\n]/.test(line);
+
+// Mermaid removes %%{…}%% directives before stripping comments, so a directive-only line counts as blank.
+const isBlank = (line: string): boolean => line.replace(/%%\{.*?\}%%/g, "").trim() === "";
+
+/**
+ * Maps a Mermaid-reported line back to a 1-based source line. After the leading offset, Mermaid also
+ * drops %% comment lines, plus the blank lines right before them (its regex's ^\s* spans newlines).
+ */
+export function toSourceLine(code: string, line: number): number {
+  const lines = code.split("\n");
+  const offset = sourceLineOffset(code);
+  let remaining = line;
+  for (let i = offset; i < lines.length; i += 1) {
+    if (isComment(lines[i])) continue;
+    if (isBlank(lines[i])) {
+      const next = lines.slice(i + 1).find((rest) => !isBlank(rest));
+      if (next !== undefined && isComment(next)) continue;
+    }
+    remaining -= 1;
+    if (remaining === 0) return i + 1;
+  }
+  return offset + line;
+}
+
+export async function renderMermaid(code: string): Promise<RenderOutcome> {
+  counter += 1;
+  const started = performance.now();
+  try {
+    init();
+    // parse() throws with position details; render() alone may hide them.
+    await mermaid.parse(code);
+    await loadDiagramFont(code);
+    const { svg } = await mermaid.render(`diagrampad-${counter}`, code);
+    return { ok: true, svg, ms: Math.round(performance.now() - started) };
+  } catch (error: unknown) {
+    console.error("Mermaid render failed", error);
+    const details = toRenderError(error);
+    if (details.line !== undefined) details.line = toSourceLine(code, details.line);
+    return { ok: false, error: details };
+  }
+}

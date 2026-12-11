@@ -1,0 +1,50 @@
+/*
+ * Workbench tokens for what Orca does not provide: spacing, control sizes, syntax highlight colors,
+ * the diagram paper and the search match color. Colors, radius and UI fonts come from --orca-*
+ * (theme.css).
+ */
+
+:root {
+  /* Spacing */
+  --dp-space-1: 4px;
+  --dp-space-2: 8px;
+  --dp-space-3: 12px;
+  --dp-space-4: 16px;
+  --dp-space-6: 24px;
+
+  /* Sizes */
+  --dp-size-control-sm: 28px;
+  --dp-size-control-md: 32px;
+  --dp-toolbar-height: 44px;
+  --dp-pane-header-height: 40px;
+  --dp-statusbar-height: 28px;
+  --dp-type-caption: 400 12px/16px var(--orca-font-sans);
+  --dp-type-overline: 600 11px/16px var(--orca-font-sans);
+
+  /* Code editor fallback size when Orca's editor typography is unavailable */
+  --dp-code-size-default: 13px;
+  --dp-code-line-height-default: 22px;
+
+  /* Shadows (tinted with Orca's foreground so they follow the theme) */
+  --dp-shadow-xs: 0 1px 2px color-mix(in srgb, var(--orca-foreground) 5%, transparent);
+  --dp-shadow-md: 0 10px 28px color-mix(in srgb, var(--orca-foreground) 10%, transparent);
+  --dp-shadow-lg: 0 12px 32px color-mix(in srgb, var(--orca-foreground) 14%, transparent);
+  --dp-shadow-xl: 0 24px 64px color-mix(in srgb, var(--orca-foreground) 28%, transparent);
+
+  /* The diagram paper: always white, like the light DiagramPad theme the diagrams render in */
+  --dp-paper: #ffffff;
+
+  /* Search match highlight (Orca has no warning color) */
+  --dp-warning: #d97706;
+
+  /*
+   * Syntax highlight colors (Workbench light set). Dark mode uses the same set for now; a dark set
+   * goes under html.dark once defined in Workbench (SPEC FR-8 open question).
+   */
+  --dp-hl-keyword: #6d28d9;
+  --dp-hl-type: #0369a1;
+  --dp-hl-string: #b45309;
+  --dp-hl-operator: #1d4ed8;
+  --dp-hl-literal: #047857;
+  --dp-hl-comment: #6b6b74;
+}
