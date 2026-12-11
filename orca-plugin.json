@@ -2,13 +2,13 @@
   "manifestVersion": 2,
   "id": "diagrampad",
   "name": "DiagramPad",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Mermaid and PlantUML editing with a live preview, render errors and SVG/PNG export, for .mmd, .puml and diagram blocks in Markdown files.",
   "author": {
     "name": "byron1st",
     "url": "https://github.com/byron1st"
   },
-  "repository": "https://github.com/byron1st/diagrampad-orca",
+  "repository": "https://github.com/byron1st/diagrampad-orca-plugin",
   "license": "MIT",
   "engines": {
     "orca": ">=1.4.248"
