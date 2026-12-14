@@ -811,6 +811,16 @@ button:disabled {
   color: var(--orca-destructive);
 }
 
+.error-banner-more,
+.error-banner-code {
+  margin-left: 8px;
+  font-weight: 400;
+}
+
+.error-banner-code {
+  opacity: 0.75;
+}
+
 .error-banner-message {
   margin-top: 2px !important;
   font: 400 12px/1.5 var(--orca-font-mono);
@@ -868,6 +878,10 @@ button:disabled {
 
 .status-error {
   color: var(--orca-destructive);
+}
+
+.status-warning {
+  color: var(--dp-warning);
 }
 
 /* ---------- Dialogs ---------- */
