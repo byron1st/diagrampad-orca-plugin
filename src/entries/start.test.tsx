@@ -4,8 +4,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { start, startOrReport } from "./start";
 
 // The diagram engines do not run in jsdom.
-vi.mock("../lib/render", () => ({ renderMermaid: vi.fn(async () => ({ ok: true, svg: '<svg viewBox="0 0 1 1"></svg>', ms: 1 })) }));
-vi.mock("../lib/plantumlRender", () => ({ renderPlantuml: vi.fn(async () => ({ ok: true, svg: '<svg viewBox="0 0 1 1"></svg>', ms: 1 })) }));
+vi.mock("../lib/render", () => ({ renderMermaid: vi.fn(async () => ({ ok: true, svg: '<svg viewBox="0 0 1 1"></svg>', ms: 1, diagnostics: [] })) }));
+vi.mock("../lib/plantumlRender", () => ({ renderPlantuml: vi.fn(async () => ({ ok: true, svg: '<svg viewBox="0 0 1 1"></svg>', ms: 1, diagnostics: [] })) }));
 
 const TYPOGRAPHY = { fontFamily: "Menlo", cssFontFamily: '"Menlo"', fontSize: 15, fontWeight: "400", lineHeight: 22, fontLigatures: false, wordWrap: "off", minimap: false };
 

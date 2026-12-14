@@ -1,4 +1,4 @@
-import { Compartment, EditorSelection, RangeSet, RangeSetBuilder, StateEffect, StateField, type Extension } from "@codemirror/state";
+import { Compartment, EditorSelection, RangeSet, RangeSetBuilder, StateEffect, StateField, type Extension, type Range, type Text } from "@codemirror/state";
 import {
   Decoration,
   EditorView,
@@ -11,17 +11,14 @@ import {
 import { search } from "@codemirror/search";
 import CodeMirror, { type ReactCodeMirrorRef } from "@uiw/react-codemirror";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
-import type { DiagramSyntax } from "../lib/syntax";
-
-/** Where the current parse error points; line is 1-based, column 0-based. */
-export type ErrorLocation = { line?: number; column?: number } | null;
+import type { Diagnostic, DiagramSyntax } from "../lib/syntax";
 
 export type CodeEditorHandle = {
   /** Moves the cursor to a 1-based line (and 0-based column) and focuses the editor. */
   goTo: (line: number, column?: number) => void;
 };
 
-const setError = StateEffect.define<ErrorLocation>();
+const setDiagnostics = StateEffect.define<readonly Diagnostic[]>();
 
 class ErrorGutterMarker extends GutterMarker {
   elementClass = "cm-error-gutter";
@@ -29,34 +26,55 @@ class ErrorGutterMarker extends GutterMarker {
 const errorGutterMarker = new ErrorGutterMarker();
 
 const lineDecoration = Decoration.line({ class: "cm-error-line" });
-const tokenDecoration = Decoration.mark({ class: "cm-error-token" });
+const errorDecoration = Decoration.mark({ class: "cm-error-token" });
+const warningDecoration = Decoration.mark({ class: "cm-warning-token" });
 
-function buildDecorations(view: EditorView["state"], location: ErrorLocation): DecorationSet {
-  if (location?.line === undefined || location.line < 1 || location.line > view.doc.lines) return Decoration.none;
-  const line = view.doc.line(location.line);
+/** The text a diagnostic underlines, or null when it has no position inside the document. */
+function underlineRange(doc: Text, { from, to }: Diagnostic): { start: number; end: number } | null {
+  if (!from || from.line < 1 || from.line > doc.lines) return null;
+  const line = doc.line(from.line);
   const indent = line.text.length - line.text.trimStart().length;
-  let from = line.from + Math.min(Math.max(location.column ?? indent, 0), line.length);
+  let start = line.from + Math.min(Math.max(from.column ?? indent, 0), line.length);
+  if (to && to.line >= 1 && to.line <= doc.lines) {
+    const last = doc.line(to.line);
+    // No end column: through the end of that line.
+    const end = last.from + Math.min(Math.max(to.column ?? last.length, 0), last.length);
+    if (end > start) return { start, end };
+  }
   // A column at the end of the line (e.g. a missing closing bracket) underlines the line's content.
-  if (from >= line.to) from = line.from + indent;
-  const ranges = [lineDecoration.range(line.from)];
-  if (from < line.to) ranges.push(tokenDecoration.range(from, line.to));
-  return Decoration.set(ranges);
+  if (start >= line.to) start = line.from + indent;
+  return start < line.to ? { start, end: line.to } : null;
 }
 
-const errorField = StateField.define<{ location: ErrorLocation; decorations: DecorationSet }>({
-  create: () => ({ location: null, decorations: Decoration.none }),
+// Errors also tint their first line (and its gutter); warnings only underline.
+function buildDecorations(doc: Text, diagnostics: readonly Diagnostic[]): DecorationSet {
+  const ranges: Range<Decoration>[] = [];
+  const tintedLines = new Set<number>();
+  for (const diagnostic of diagnostics) {
+    const range = underlineRange(doc, diagnostic);
+    const line = diagnostic.from?.line;
+    if (diagnostic.severity === "error" && line !== undefined && line >= 1 && line <= doc.lines && !tintedLines.has(line)) {
+      tintedLines.add(line);
+      ranges.push(lineDecoration.range(doc.line(line).from));
+    }
+    if (range) ranges.push((diagnostic.severity === "error" ? errorDecoration : warningDecoration).range(range.start, range.end));
+  }
+  return Decoration.set(ranges, true);
+}
+
+const errorField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
   update(value, tr) {
     for (const effect of tr.effects) {
-      if (effect.is(setError)) return { location: effect.value, decorations: buildDecorations(tr.state, effect.value) };
+      if (effect.is(setDiagnostics)) return buildDecorations(tr.state.doc, effect.value);
     }
-    return tr.docChanged ? { ...value, decorations: value.decorations.map(tr.changes) } : value;
+    return tr.docChanged ? value.map(tr.changes) : value;
   },
   provide: (field) => [
-    EditorView.decorations.from(field, (value) => value.decorations),
+    EditorView.decorations.from(field),
     gutterLineClass.compute([field], (state) => {
-      const { decorations } = state.field(field);
       const markers: { from: number }[] = [];
-      decorations.between(0, state.doc.length, (from, _to, decoration) => {
+      state.field(field).between(0, state.doc.length, (from, _to, decoration) => {
         if (decoration.spec.class === "cm-error-line") markers.push({ from });
       });
       return RangeSet.of(markers.map(({ from }) => errorGutterMarker.range(from)));
@@ -106,6 +124,11 @@ const theme = EditorView.theme({
   },
   ".cm-error-token": {
     textDecoration: "underline wavy var(--orca-destructive)",
+    textUnderlineOffset: "4px",
+    textDecorationSkipInk: "none",
+  },
+  ".cm-warning-token": {
+    textDecoration: "underline wavy var(--dp-warning)",
     textUnderlineOffset: "4px",
     textDecorationSkipInk: "none",
   },
@@ -178,6 +201,8 @@ function wrapExtension(on: boolean): Extension {
 // highlightSelectionMatches. It searches the open block only.
 const extensions: Extension[] = [language.of([]), wrap.of([]), theme, errorField, search({ top: true })];
 
+const NO_DIAGNOSTICS: readonly Diagnostic[] = [];
+
 type Props = {
   value: string;
   syntax: DiagramSyntax;
@@ -186,7 +211,8 @@ type Props = {
   /** 1-based line and column to put the cursor on when the editor is created. */
   initialCursor?: { line: number; column: number };
   onChange: (value: string) => void;
-  error?: ErrorLocation;
+  /** Errors tint their line and underline their range; warnings only underline. */
+  diagnostics?: readonly Diagnostic[];
   /** Wraps long lines at the editor edge with a hanging indent. */
   wordWrap?: boolean;
   /** Reports the 1-based cursor line and column. */
@@ -194,7 +220,7 @@ type Props = {
 };
 
 const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEditor(
-  { value, syntax, readOnly = false, initialCursor, onChange, error = null, wordWrap = false, onCursor },
+  { value, syntax, readOnly = false, initialCursor, onChange, diagnostics = NO_DIAGNOSTICS, wordWrap = false, onCursor },
   ref,
 ) {
   const cm = useRef<ReactCodeMirrorRef>(null);
@@ -211,8 +237,8 @@ const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEditor(
   }));
 
   useEffect(() => {
-    cm.current?.view?.dispatch({ effects: setError.of(error) });
-  }, [error]);
+    cm.current?.view?.dispatch({ effects: setDiagnostics.of(diagnostics) });
+  }, [diagnostics]);
 
   useEffect(() => {
     cm.current?.view?.dispatch({ effects: language.reconfigure(languageExtension(syntax)) });
@@ -252,7 +278,7 @@ const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEditor(
       onChange={onChange}
       onUpdate={onUpdate}
       onCreateEditor={(view) => {
-        const effects = [language.reconfigure(languageExtension(syntax)), wrap.reconfigure(wrapExtension(wordWrap)), setError.of(error)];
+        const effects = [language.reconfigure(languageExtension(syntax)), wrap.reconfigure(wrapExtension(wordWrap)), setDiagnostics.of(diagnostics)];
         if (!initialCursor) return view.dispatch({ effects });
         const target = view.state.doc.line(Math.min(Math.max(initialCursor.line, 1), view.state.doc.lines));
         const pos = target.from + Math.min(Math.max(initialCursor.column - 1, 0), target.length);

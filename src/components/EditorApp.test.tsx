@@ -1,17 +1,19 @@
 import { EditorView } from "@codemirror/view";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { mockEditorHost, type MockEditorHost } from "orca/testing";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import type { FileKind } from "../doc/blocks";
 import { createOrcaHost } from "../host/orcaHost";
 import type { EditorHost, HostNotice, Typography } from "../host/types";
 import { svgToPng } from "../lib/export";
+import { renderMermaid } from "../lib/render";
+import type { Diagnostic, RenderOutcome } from "../lib/syntax";
 import type { SaveAs } from "../lib/exportActions";
 import { DEFAULT_SETTINGS, type Settings } from "../lib/settings";
 import EditorApp, { CONFLICT_TEXT } from "./EditorApp";
 
 // The diagram engines do not run in jsdom; each render echoes its source so the preview shows what was rendered.
-const fakeRender = vi.hoisted(() => async (code: string) => ({ ok: true as const, svg: `<svg viewBox="0 0 10 5"><text>${code}</text></svg>`, ms: 1 }));
+const fakeRender = vi.hoisted(() => async (code: string) => ({ ok: true as const, svg: `<svg viewBox="0 0 10 5"><text>${code}</text></svg>`, ms: 1, diagnostics: [] }));
 vi.mock("../lib/render", () => ({ renderMermaid: vi.fn(fakeRender) }));
 vi.mock("../lib/plantumlRender", () => ({ renderPlantuml: vi.fn(fakeRender) }));
 vi.mock("../lib/export", async (importOriginal) => ({ ...(await importOriginal<typeof import("../lib/export")>()), svgToPng: vi.fn() }));
@@ -379,4 +381,55 @@ test("an outside change to the open block keeps the cursor where it was", async 
   act(() => mock.replace("flowchart TD\n  A --> X\n  B --> C\n"));
   expect(editorText(container)).toBe("flowchart TD\n  A --> X\n  B --> C\n");
   expect(screen.getByText("Ln 2, Col 5")).toBeTruthy();
+});
+
+describe("render diagnostics", () => {
+  const DIAGRAM = "flowchart TD\n  A --> B\n";
+  const failure = (...diagnostics: Diagnostic[]): RenderOutcome => ({ ok: false, diagnostics });
+  const BAD: Diagnostic = { severity: "error", message: "Unexpected token", from: { line: 2, column: 2 } };
+  const NOTE: Diagnostic = { severity: "warning", message: "Unused node", from: { line: 2 } };
+
+  /** Renders the source with the given outcome, except the source "ok", which renders cleanly. */
+  function renderOutcomes(outcomes: Record<string, RenderOutcome>): void {
+    vi.mocked(renderMermaid).mockImplementation(async (code) => outcomes[code.trim()] ?? (await fakeRender(code)));
+  }
+
+  afterEach(() => {
+    vi.mocked(renderMermaid).mockImplementation(fakeRender);
+  });
+
+  test("an error keeps the last render stale and flags the Source tab; fixing it clears both, with no flicker while rendering", async () => {
+    renderOutcomes({ bad: failure(BAD) });
+    const { container } = await setup({ kind: "mermaid", text: DIAGRAM, settings: { layout: "single", singlePane: "preview" } });
+    await previewShows(DIAGRAM);
+    expect(screen.queryByRole("img", { name: "has errors" })).toBeNull();
+    expect(container.querySelector(".preview-svg-stale")).toBeNull();
+
+    type(container, "bad");
+    await waitFor(() => expect(screen.getByRole("img", { name: "has errors" })).toBeTruthy());
+    expect(container.querySelector(".preview-svg-stale")).not.toBeNull();
+    expect(screen.getByText("Showing last valid render")).toBeTruthy();
+    expect(screen.getByTestId("preview-svg").textContent).toBe(DIAGRAM);
+    expect(container.querySelector(".error-banner")?.textContent).toContain("Parse error on line 2");
+
+    // While the fix renders, the previous error stays (no flash of a clean state).
+    type(container, "ok");
+    expect(container.querySelector(".error-banner")).not.toBeNull();
+    expect(screen.getByRole("img", { name: "has errors" })).toBeTruthy();
+    await previewShows("ok");
+    expect(container.querySelector(".error-banner")).toBeNull();
+    expect(screen.queryByRole("img", { name: "has errors" })).toBeNull();
+    expect(container.querySelector(".preview-svg-stale")).toBeNull();
+  });
+
+  test("a render that only warns shows the warning count but no error state anywhere", async () => {
+    renderOutcomes({ warn: { ok: true, svg: '<svg viewBox="0 0 10 5"><text>warn</text></svg>', ms: 7, diagnostics: [NOTE] } });
+    const { container } = await setup({ kind: "mermaid", text: "warn", settings: { layout: "single", singlePane: "preview" } });
+    await previewShows("warn");
+    expect(container.querySelector(".status-warning")?.textContent).toBe("1 warning");
+    expect(container.querySelector(".error-banner")).toBeNull();
+    expect(container.querySelector(".preview-svg-stale")).toBeNull();
+    expect(screen.queryByRole("img", { name: "has errors" })).toBeNull();
+    expect(screen.queryByText("Showing last valid render")).toBeNull();
+  });
 });

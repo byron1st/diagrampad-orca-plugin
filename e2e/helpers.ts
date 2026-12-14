@@ -22,7 +22,7 @@ export { expect };
 /** Opens an editor page with optional initial file text and dev-host flags. */
 export async function openEditor(
   page: Page,
-  kind: "mermaid" | "plantuml" | "markdown",
+  kind: "mermaid" | "plantuml" | "markdown" | "cnc",
   options: { text?: string; readOnly?: boolean; settings?: Record<string, string | number | boolean> } = {},
 ): Promise<void> {
   await page.addInitScript((opts) => {
