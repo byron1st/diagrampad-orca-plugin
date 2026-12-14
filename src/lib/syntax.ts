@@ -1,4 +1,5 @@
 import type { Extension } from "@codemirror/state";
+import { cncSyntax } from "./cncSyntax";
 import { mermaidSyntax } from "./mermaidSyntax";
 import { plantumlSyntax } from "./plantumlSyntax";
 
@@ -37,7 +38,7 @@ export type DiagramSyntax = {
 };
 
 /** Every syntax the plugin knows. The file kind or a fence's info string picks one; sources are never sniffed. */
-export const SYNTAXES: readonly DiagramSyntax[] = [mermaidSyntax, plantumlSyntax];
+export const SYNTAXES: readonly DiagramSyntax[] = [mermaidSyntax, plantumlSyntax, cncSyntax];
 
 export function syntaxById(id: string): DiagramSyntax {
   const syntax = SYNTAXES.find((s) => s.id === id);

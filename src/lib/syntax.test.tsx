@@ -23,8 +23,8 @@ afterEach(() => {
 });
 
 test("every registered syntax has a unique id and fences", () => {
-  expect(SYNTAXES.map((s) => s.id)).toEqual(["mermaid", "plantuml"]);
-  expect(SYNTAXES.flatMap((s) => s.fences)).toEqual(["mermaid", "plantuml", "puml"]);
+  expect(SYNTAXES.map((s) => s.id)).toEqual(["mermaid", "plantuml", "cnc"]);
+  expect(SYNTAXES.flatMap((s) => s.fences)).toEqual(["mermaid", "plantuml", "puml", "cnc"]);
   expect(syntaxById("mermaid")).toBe(mermaidSyntax);
   expect(syntaxForFence("MERMAID")).toBe(mermaidSyntax);
 });

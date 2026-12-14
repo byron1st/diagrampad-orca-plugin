@@ -1,6 +1,6 @@
 # CC Diagram DSL 문법
 
-C&C(Component-and-Connector) 뷰의 구조를 정의하는 텍스트 DSL의 문법 레퍼런스다. DSL은 구조의 유일한 원본(source of truth)이다. 설계 배경은 [SPEC.md](SPEC.md)를 참고한다. 전제는 다음과 같다.
+C&C(Component-and-Connector) 뷰의 구조를 정의하는 텍스트 DSL의 문법 레퍼런스다. DSL은 구조의 유일한 원본(source of truth)이다. 전제는 다음과 같다.
 
 - 표기법은 current(박스, pill, 경계 밖의 ■ 포트와 ○ 롤)와 schematic(사각형, 모서리 깎인 다각형, 핀과 net) 두 가지다. 표기법 선택은 View 레이어의 몫이며 DSL에는 표기법 정보가 없다.
 - 레이아웃은 ELK `layered`의 결과를 그대로 쓴다. DSL에는 위치, 포트 면, 순서 같은 레이아웃 힌트가 없다.
@@ -502,7 +502,7 @@ View는 구조 요소를 계층 경로 ID로 참조한다. 경로 ID는 인스�
 
 ## 8. 진단 코드
 
-진단은 `{ severity, code, message, from, to }` 형태이며 메시지는 한국어다. 오류가 하나라도 있으면 모델을 만들지 않고, 화면에는 마지막으로 성공한 결과가 남는다. 경고만 있으면 모델을 정상적으로 만든다.
+진단은 `{ severity, code, message, from, to }` 형태이며 메시지는 영어다. 오류가 하나라도 있으면 모델을 만들지 않고, 화면에는 마지막으로 성공한 결과가 남는다. 경고만 있으면 모델을 정상적으로 만든다.
 
 | 코드 | 심각도 | 단계 | 의미 |
 |---|---|---|---|

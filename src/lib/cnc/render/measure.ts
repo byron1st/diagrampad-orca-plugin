@@ -8,8 +8,8 @@ export function canvasMeasure(fonts: Fonts): Measure {
   let context: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null = null;
   return (text, style) => {
     if (!context) {
-      const canvas = typeof OffscreenCanvas === "undefined" ? document.createElement("canvas") : new OffscreenCanvas(1, 1);
-      context = canvas.getContext("2d");
+      // Each branch calls getContext itself: on the union of the two canvas types "2d" falls to the generic overload.
+      context = typeof OffscreenCanvas === "undefined" ? document.createElement("canvas").getContext("2d") : new OffscreenCanvas(1, 1).getContext("2d");
       if (!context) throw new Error("Canvas 2D context is unavailable, so text cannot be measured");
     }
     context.font = fontShorthand(style, fonts);

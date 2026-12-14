@@ -1,12 +1,12 @@
 # DiagramPad for Orca
 
-Orca custom-editor plugin that brings DiagramPad's Mermaid/PlantUML editing (CodeMirror editor, live preview, render errors, SVG/PNG export) to `.mmd`, `.puml`, and diagram fences in `.md` files.
-Stack: TypeScript (strict), React 19, Vite 8 multi-entry build, CodeMirror 6, `mermaid` 12.2.0, `@plantuml/core` 1.2026.10, pnpm 12.29.0, Node 26.
+Orca custom-editor plugin that brings DiagramPad's Mermaid/PlantUML/C&C editing (CodeMirror editor, live preview, render errors, SVG/PNG export) to `.mmd`, `.puml`, `.cnc`, and diagram fences in `.md` files.
+Stack: TypeScript (strict), React 19, Vite 8 multi-entry build, CodeMirror 6, `mermaid` 12.2.0, `@plantuml/core` 1.2026.10, `elkjs` 0.12.2, pnpm 12.29.0, Node 26.
 
 ## Key Requirements
 
 - Minimal Dependencies: Prefer the standard library over external ones.
-- Fast Preview: Mermaid (≤50 nodes) refreshes within 1s of typing; PlantUML first render within 3s including engine load.
+- Fast Preview: Mermaid (≤50 nodes) refreshes within 1s of typing; PlantUML first render within 3s including engine load; C&C first render within 3s including ELK load, edits re-render within 1s.
 - Fast Block Ops: Block extraction and replacement on a 1 MB `.md` take ≤50 ms.
 - Zero Network: The plugin makes no network requests; every asset is bundled and served from the plugin origin.
 - Install Size: Stay inside Orca limits (2000 files, 50 MiB total, 16 MiB per script); `postbuild` enforces this.
@@ -29,8 +29,8 @@ Stack: TypeScript (strict), React 19, Vite 8 multi-entry build, CodeMirror 6, `m
 
 ## Architecture Overview
 
-- `orca-plugin.json`: Manifest: three custom editors (`mermaid`, `plantuml`, `markdown`), settings, `settings:own`.
-- `editor/`: Committed build output (`mermaid.html`, `plantuml.html`, `markdown.html`, `assets/`).
+- `orca-plugin.json`: Manifest: four custom editors (`mermaid`, `plantuml`, `cnc`, `markdown`), settings, `settings:own`.
+- `editor/`: Committed build output (`mermaid.html`, `plantuml.html`, `markdown.html`, `cnc.html`, `assets/`).
 - `src/entries/`: One entry per editor; each starts `EditorApp` with a fixed `FileKind`.
 - `src/host/`: The only layer that touches Orca. `types.ts` (`EditorHost`), `orcaHost.ts` (session, flush, settings, saveAs, typography, theme), `devHost.ts` (in-memory host for dev/E2E).
 - `src/doc/`: File text ↔ `DiagramBlock[]`: md fences, `.puml` `@start…/@end…` blocks, `blockView` reassembly, `locate` after external changes.
