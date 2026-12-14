@@ -16,6 +16,42 @@
   "execution": "sandboxed-ui",
   "pluginApi": 1,
   "icon": "icon.png",
+  "cover": {
+    "path": "media/cover.png",
+    "alt": "DiagramPad: write Mermaid, PlantUML and C&C diagrams as text with a live preview in Orca"
+  },
+  "screenshots": [
+    {
+      "path": "media/cnc.png",
+      "alt": "C&C editor with DSL source above an automatically laid-out component-and-connector diagram",
+      "caption": "C&C view diagrams from a small text DSL, laid out automatically",
+      "theme": "light"
+    },
+    {
+      "path": "media/mermaid.png",
+      "alt": "Mermaid flowchart source next to its live rendered preview",
+      "caption": "Mermaid with a live preview next to the source",
+      "theme": "light"
+    },
+    {
+      "path": "media/markdown.png",
+      "alt": "Markdown file in the dark theme, with the block picker on a C&C fence",
+      "caption": "Edit diagram blocks inside Markdown files with the block picker",
+      "theme": "dark"
+    },
+    {
+      "path": "media/plantuml.png",
+      "alt": "PlantUML sequence diagram source and preview in the dark theme",
+      "caption": "PlantUML rendered locally, with no server",
+      "theme": "dark"
+    },
+    {
+      "path": "media/export.png",
+      "alt": "Export menu offering an SVG file or a PNG image",
+      "caption": "Export to SVG or PNG",
+      "theme": "light"
+    }
+  ],
   "capabilities": [{ "kind": "settings:own" }],
   "contributes": {
     "customEditors": [
