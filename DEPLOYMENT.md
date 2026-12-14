@@ -109,6 +109,7 @@ gh repo edit byron1st/diagrampad-orca-plugin --visibility public --accept-visibi
 공식 플러그인 레포(`stablyai/orca-plugins`)에 PR을 보내지 않는다. 그 레포는 Stably가 관리하는 공식 플러그인 전용이다. 커뮤니티 플러그인은 자기 레포에 topic과 tag만 달면 자동으로 목록에 오른다.
 
 1. `orca plugin validate .`이 통과하고 모든 변경(`editor/` 포함)이 레포 소유자 `byron1st`의 GitHub 레포에 push되어 있는지 확인한다.
+   - 카탈로그는 tag가 가리키는 Git 트리를 검사한다. 트리에 심볼릭 링크, 서브모듈, 알 수 없는 항목이 하나라도 있으면 "no catalog release entry"로 거부된다. `orca plugin validate .`은 이를 잡지 못하므로 `git ls-tree -r HEAD | grep -E '^(120000|160000)'`이 비어 있는지 확인한다. `CLAUDE.md`는 그래서 심볼릭 링크가 아니라 `@AGENTS.md` 한 줄짜리 일반 파일이다.
 2. `orca-plugin.json`의 `version`을 올려 커밋하고, 같은 버전으로 tag를 달아 push한다. 첫 공개라면 현재 `0.1.0` 그대로 쓸 수 있다.
 
    ```sh
