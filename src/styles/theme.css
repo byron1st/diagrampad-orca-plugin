@@ -881,7 +881,7 @@ button:disabled {
 }
 
 .status-warning {
-  color: var(--dp-warning);
+  color: var(--dp-warning-ink);
 }
 
 /* ---------- Dialogs ---------- */
@@ -933,7 +933,7 @@ button:disabled {
 }
 
 .png-bar-stale {
-  color: var(--dp-warning);
+  color: var(--dp-warning-ink);
   font-size: 12px;
 }
 

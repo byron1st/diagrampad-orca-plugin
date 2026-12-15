@@ -34,8 +34,12 @@
   /* The diagram paper: always white, like the light DiagramPad theme the diagrams render in */
   --dp-paper: #ffffff;
 
-  /* Search match highlight (Orca has no warning color) */
+  /*
+   * Warning (Orca has no warning color). --dp-warning marks: search match tint, wavy underline.
+   * --dp-warning-ink is warning text, dark enough for 4.5:1 on white (Workbench warning-ink).
+   */
   --dp-warning: #d97706;
+  --dp-warning-ink: #92400e;
 
   /* Syntax highlight colors (Workbench light set) */
   --dp-hl-keyword: #6d28d9;
@@ -46,8 +50,9 @@
   --dp-hl-comment: #6b6b74;
 }
 
-/* Dark set: the same hues, lightened to at least 4.5:1 on Orca's dark background (SPEC FR-8) */
+/* Dark set: warning text and the highlight hues, at least 4.5:1 on Orca's dark background (SPEC FR-8) */
 html.dark {
+  --dp-warning-ink: #d97706;
   --dp-hl-keyword: #c4b5fd;
   --dp-hl-type: #7dd3fc;
   --dp-hl-string: #fcd34d;
