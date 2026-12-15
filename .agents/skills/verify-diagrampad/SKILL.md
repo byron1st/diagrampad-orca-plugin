@@ -80,7 +80,7 @@ Stable handles in this app. Prefer roles and names, and use the class names only
 | Stale render notice | `getByText("Showing last valid render")` |
 | Block picker | `getByLabel("Diagram block")`, a native select; use `selectOption({ index })` |
 | Export menu | `getByRole("button", { name: "Export" })`, then `getByRole("menuitem", { name: /SVG file/ })` or `/PNG image/` |
-| PNG save bar | `.png-bar` with `getByRole("button", { name: "Save" })` |
+| Export save bar (PNG, and SVG in a dark frame) | `.export-bar` with `getByRole("button", { name: "Save" })` |
 | Layout | buttons `Side by side`, `Stacked` and `Single pane` |
 | Zoom | buttons `Zoom in`, `Zoom out` and `Fit`, with level `getByTestId("zoom-level")` |
 | Toolbar | `getByRole("toolbar", { name: "Diagram" })` |

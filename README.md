@@ -27,7 +27,7 @@ DiagramPad describes C&C views in a small text DSL and lays them out automatical
 - Export to SVG or PNG files.
 - In Markdown and multi-block `.puml` files, a block picker for choosing which diagram to edit.
 - Side-by-side, stacked or single-pane layout, chosen in the plugin settings.
-- Follows Orca's light and dark themes. Diagrams always render on white paper.
+- Follows Orca's light and dark themes. Diagrams are drawn in the current theme; exports are always light.
 - Every asset is bundled, so the plugin works offline and makes no network requests.
 
 DiagramPad is the default editor for `.mmd`, `.puml` and `.cnc` files. For `.md` files it is an option: pick **DiagramPad** from Orca's "Open with" choices.

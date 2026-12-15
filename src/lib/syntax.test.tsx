@@ -32,7 +32,7 @@ test("every registered syntax has a unique id and fences", () => {
 test("renders with the given syntax and passes its diagnostics through", async () => {
   vi.useFakeTimers();
   vi.mocked(fake.render).mockResolvedValue({ ok: false, diagnostics: [{ severity: "error", message: "Bad fake", from: { line: 2, column: 1 } }] });
-  const { result } = renderHook(() => useDiagramRender("graph TD\nbroken", fake));
+  const { result } = renderHook(() => useDiagramRender("graph TD\nbroken", fake, "light"));
   await act(async () => {
     await vi.advanceTimersByTimeAsync(RENDER_DEBOUNCE_MS);
   });

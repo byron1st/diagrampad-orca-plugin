@@ -24,6 +24,9 @@ export type RenderOutcome =
   | { ok: true; svg: string; ms: number; diagnostics: readonly Diagnostic[]; scheme: DiagramScheme }
   | { ok: false; diagnostics: readonly Diagnostic[] };
 
+/** `oneOff`: the caller wants this source's own result and nothing else replaces it (an export, a redraw of an earlier source), as opposed to the live preview, where a newer request makes an older one obsolete. */
+export type RenderOptions = { oneOff?: boolean };
+
 /** Everything the app needs from one diagram language (Mermaid, PlantUML, …). */
 export type DiagramSyntax = {
   id: string;
@@ -32,7 +35,7 @@ export type DiagramSyntax = {
   /** Markdown code fence info strings (lowercase) whose blocks are written in this syntax. */
   fences: readonly string[];
   /** Renders to an SVG string in `scheme` (or in light when the block cannot take it); diagnostic positions are already source positions. */
-  render: (code: string, scheme: DiagramScheme) => Promise<RenderOutcome>;
+  render: (code: string, scheme: DiagramScheme, options?: RenderOptions) => Promise<RenderOutcome>;
   /** CodeMirror language and highlighting for this syntax. */
   editor: Extension;
   /** Toolbar type chip, e.g. "flowchart · TD". Shown next to `label`, so it never repeats it; null hides the chip. */

@@ -18,15 +18,15 @@ export default async function ({ page, expect, open, saved, shot, step }) {
   await step("Export > PNG image… prepares, and nothing is saved before the Save click", async () => {
     await page.getByRole("button", { name: "Export" }).click();
     await page.getByRole("menuitem", { name: /PNG image/ }).click();
-    const save = page.locator(".png-bar").getByRole("button", { name: "Save" });
+    const save = page.locator(".export-bar").getByRole("button", { name: "Save" });
     await expect(save).toBeVisible({ timeout: 10000 });
     expect(await saved()).toHaveLength(1);
-    return { bar: await page.locator(".png-bar").innerText() };
+    return { bar: await page.locator(".export-bar").innerText() };
   });
   await shot("01-png-ready");
 
   await step("Save records cnc.png with a PNG signature", async () => {
-    await page.locator(".png-bar").getByRole("button", { name: "Save" }).click();
+    await page.locator(".export-bar").getByRole("button", { name: "Save" }).click();
     await expect.poll(async () => (await saved()).length).toBe(2);
     const request = (await saved())[1];
     expect(request).toMatchObject({ suggestedName: "cnc.png", mimeType: "image/png" });

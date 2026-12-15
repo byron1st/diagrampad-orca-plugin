@@ -237,3 +237,77 @@ test("an error in a dark request that was drawn light for its !theme is mapped b
   render.mockResolvedValueOnce(errorSvg(3 + LIGHT_STYLE.length, "Syntax Error?"));
   expect(await (await freshRenderer())(source, "dark")).toEqual({ ok: false, diagnostics: [{ severity: "error", message: "Syntax Error?", from: { line: 3 } }] });
 });
+
+// A one-off render (an export, a redraw) shares the engine queue but not the lanes: each gets its own source's result.
+const labelOf = (lines: string[]): string => lines.find((line) => line.startsWith("A -> B")) ?? "";
+const source = (label: string): string => `@startuml\nA -> B : ${label}\n@enduml`;
+const svgOf = (outcome: { ok: boolean }): string => ("svg" in outcome ? String(outcome.svg) : "");
+
+/** Holds the engine on a first request, so what follows waits in line. */
+async function busyEngine(): Promise<{ renderPlantuml: Awaited<ReturnType<typeof freshRenderer>>; release: () => Promise<void> }> {
+  const renderPlantuml = await freshRenderer();
+  let finish: (svg: string) => void = () => {};
+  render.mockImplementationOnce(() => new Promise<string>((resolve) => (finish = resolve)));
+  render.mockImplementation(async (lines) => OK(labelOf(lines)));
+  const running = renderPlantuml(source("running"), "light");
+  await vi.waitFor(() => expect(render).toHaveBeenCalledTimes(1));
+  return {
+    renderPlantuml,
+    release: async () => {
+      finish(OK("running"));
+      await running;
+    },
+  };
+}
+
+test("a one-off request is not replaced by a later request of its lane, and each gets its own source's result", async () => {
+  const { renderPlantuml, release } = await busyEngine();
+  const once = renderPlantuml(source("once"), "light", { oneOff: true });
+  const later = renderPlantuml(source("later"), "light");
+  await release();
+  expect(svgOf(await once)).toContain("A -&gt; B : once");
+  expect(svgOf(await later)).toContain("A -&gt; B : later");
+  expect(render.mock.calls.map(([lines]) => labelOf(lines))).toEqual(["A -> B : running", "A -> B : once", "A -> B : later"]);
+});
+
+test("a one-off request does not replace a pending request of its lane", async () => {
+  const { renderPlantuml, release } = await busyEngine();
+  const pending = renderPlantuml(source("pending"), "light");
+  const once = renderPlantuml(source("once"), "light", { oneOff: true });
+  await release();
+  expect(svgOf(await pending)).toContain("A -&gt; B : pending");
+  expect(svgOf(await once)).toContain("A -&gt; B : once");
+  expect(render.mock.calls.map(([lines]) => labelOf(lines))).toEqual(["A -> B : running", "A -> B : pending", "A -> B : once"]);
+});
+
+test("a request replaced in a lane resolves with the lane's newest result, never a one-off's", async () => {
+  const { renderPlantuml, release } = await busyEngine();
+  const replaced = renderPlantuml(source("replaced"), "light");
+  const once = renderPlantuml(source("once"), "light", { oneOff: true });
+  const newest = renderPlantuml(source("newest"), "light");
+  await release();
+  expect(svgOf(await replaced)).toContain("A -&gt; B : newest");
+  expect(svgOf(await newest)).toContain("A -&gt; B : newest");
+  expect(svgOf(await once)).toContain("A -&gt; B : once");
+  expect(render.mock.calls.map(([lines]) => labelOf(lines))).toEqual(["A -> B : running", "A -> B : once", "A -> B : newest"]);
+});
+
+test("a one-off request waits for a timed-out call like any other, and its failure is its own", async () => {
+  const renderPlantuml = await freshRenderer();
+  vi.useFakeTimers();
+  try {
+    let finishSlow: (svg: string) => void = () => {};
+    render.mockImplementationOnce(() => new Promise<string>((resolve) => (finishSlow = resolve)));
+    const slow = renderPlantuml(source("slow"), "light");
+    await vi.advanceTimersByTimeAsync(RENDER_TIMEOUT_MS);
+    expect((await slow).ok).toBe(false);
+    render.mockImplementation(async (lines) => OK(labelOf(lines)));
+    const once = renderPlantuml(source("once"), "light", { oneOff: true });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(render).toHaveBeenCalledTimes(1);
+    finishSlow(OK("late"));
+    expect(svgOf(await once)).toContain("A -&gt; B : once");
+  } finally {
+    vi.useRealTimers();
+  }
+});

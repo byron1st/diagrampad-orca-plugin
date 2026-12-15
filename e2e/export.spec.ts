@@ -30,7 +30,7 @@ test("PNG export prepares first, then saves on the Save click", async ({ page })
   await expect(previewSvg(page)).toBeVisible();
   await page.getByRole("button", { name: "Export" }).click();
   await page.getByRole("menuitem", { name: /PNG image/ }).click();
-  const save = page.locator(".png-bar").getByRole("button", { name: "Save" });
+  const save = page.locator(".export-bar").getByRole("button", { name: "Save" });
   await expect(save).toBeVisible({ timeout: 5000 });
   expect(await saved(page)).toHaveLength(0);
   await save.click();

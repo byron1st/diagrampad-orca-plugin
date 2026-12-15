@@ -3,7 +3,7 @@ import { diagramFontFamily, loadDiagramFont } from "./diagramFont";
 import { PALETTES, RADIUS, type DiagramPalette, type DiagramScheme } from "./diagramTheme";
 import { commentTracker, sourceLines, startLine } from "./plantumlType";
 import { sanitizeSvg } from "./sanitizeSvg";
-import type { Diagnostic, RenderOutcome } from "./syntax";
+import type { Diagnostic, RenderOptions, RenderOutcome } from "./syntax";
 
 /** The diagram font as a PlantUML font name: the CSS family list without quotes, which skinparam would keep literally. */
 export function plantumlFontName(): string {
@@ -162,14 +162,23 @@ const newLane = (): Lane => ({ latestRequest: 0, latestResult: Promise.resolve({
 const lanes: Record<DiagramScheme, Lane> = { light: newLane(), dark: newLane() };
 
 /**
- * Renders one at a time, so slow diagrams do not build a backlog in the engine's queue while the user types. A request
- * that a newer one of the same scheme replaced while it waited is not rendered; it resolves with that lane's newest
- * result, which may be for another source. That is safe only because the one caller (useDiagramRender, the editor
- * preview) drops results of stale requests; a second caller (e.g. list thumbnails) needs its own lane or a separate
- * "superseded" outcome. Each scheme has its own lane, so a request for one never replaces a request for the other
- * (the export renders light while the preview shows dark); the engine and `slowCall` are shared.
+ * Renders one at a time, so slow diagrams do not build a backlog in the engine's queue while the user types. Two kinds of
+ * caller share the engine and `slowCall`:
+ * - The live preview (the default). A request that a newer one of the same scheme replaced while it waited is not
+ *   rendered; it resolves with that lane's newest result, which may be for another source, so the caller must drop
+ *   results of stale requests (useDiagramRender does). Each scheme has its own lane, so a request for one never replaces
+ *   a request for the other.
+ * - A one-off render (`options.oneOff`: an export, a redraw of an earlier source). It waits in the same queue, so the
+ *   engine stays serial, but it is never replaced, never replaces a lane request and does not touch its lane: it always
+ *   resolves with the result for its own source.
  */
-export function renderPlantuml(code: string, scheme: DiagramScheme): Promise<RenderOutcome> {
+export function renderPlantuml(code: string, scheme: DiagramScheme, options?: RenderOptions): Promise<RenderOutcome> {
+  if (options?.oneOff) {
+    const once = previousRender.then(() => renderNow(code, scheme, () => true));
+    previousRender = once.catch(() => undefined);
+    // Never replaced, so renderNow always has an outcome; the fallback only satisfies the type.
+    return once.then((outcome) => outcome ?? { ok: false, diagnostics: [{ severity: "error", message: "The PlantUML render was skipped." }] });
+  }
   const lane = lanes[scheme];
   const request = ++lane.latestRequest;
   const isCurrent = () => request === lane.latestRequest;

@@ -52,7 +52,7 @@ DiagramPad의 Mermaid·PlantUML·C&C 편집 경험(코드 에디터 + 실시간 
 - 문서 동기화: `window.orca.document.session<string>({ debounceMs: 250 })` 하나로 파일 전체 텍스트를 다룬다. `merge`는 넘기지 않는다(Orca 기본 동작, FR-3). `orca.on('editor.flush')`에서 `session.flush()`를 부른다. 저장 시점(수동 저장, autosave)은 Orca 설정을 따른다. 플러그인은 저장 버튼, 저장 단축키, unsaved 표시를 두지 않는다.
 - undo: Orca는 custom editor의 undo 기록을 갖지 않는다. `⌘Z`는 프레임으로 오고 CodeMirror가 처리한다. undo 기록은 현재 블록 단위이며, 블록을 바꾸거나 외부 변경을 받아들이면 초기화된다.
 - 렌더링: 프레임의 메인 스레드에서 한다. 입력 후 200ms debounce, 단조 증가 render id로 늦게 도착한 결과를 버린다(`useDiagramRender`). PlantUML 엔진(엔진, Viz.js, `themes.js`, `openiconic.js`)은 처음 PlantUML 블록을 렌더할 때, ELK(`elkjs`)는 처음 C&C 블록을 렌더할 때 동적 `import()`로 불러온다. 둘 다 메인 스레드에서 돌고, 파일은 플러그인 origin(`'self'`)에서 서빙된다. C&C의 글자 폭은 canvas 2D로 재서 레이아웃에 넘긴다.
-- 테마: Orca가 프레임에 주입하는 `--orca-*` 변수와 `<html>`의 `light`/`dark` 클래스를 그대로 쓴다. 테마가 바뀌어도 프레임은 다시 로드되지 않고 변수가 그 자리에서 갱신되므로, CSS가 변수를 참조하기만 하면 자동으로 전환된다. CodeMirror처럼 JS로 색을 정하는 부분만 `orca.on('theme')`를 구독한다.
+- 테마: Orca가 프레임에 주입하는 `--orca-*` 변수와 `<html>`의 `light`/`dark` 클래스를 그대로 쓴다. 테마가 바뀌어도 프레임은 다시 로드되지 않고 변수가 그 자리에서 갱신되므로, CSS가 변수를 참조하기만 하면 자동으로 전환된다. CodeMirror처럼 JS로 색을 정하는 부분만 `orca.on('theme')`를 구독한다. 다이어그램은 `<html>` 클래스의 `dark` 여부를 `MutationObserver`로 읽어(`useDiagramScheme`) 그 scheme의 팔레트로 다시 그린다(FR-4, FR-8). 내보내기는 항상 라이트다(FR-5).
 - 설정: `contributes.settings`에 선언하고 `settings:own` capability로 읽고 쓴다. Orca 설정 화면에서도 바꿀 수 있다. 플러그인이 요청하는 capability는 이것 하나다.
 - 저장소 상태: 프레임 storage(`localStorage` 등)는 쓰지 않는다.
 
@@ -88,7 +88,7 @@ src/
     plantumlSyntax.ts, plantumlEngine.ts, plantumlRender.ts, plantumlType.ts, plantumlHighlight.ts
     cncSyntax.ts, cncHighlight.ts
     cnc/                    # C&C DSL: 렉서·파서·모델 빌드(parse.ts), ELK 레이아웃과 SVG 렌더(render/renderCnc.ts)
-    sanitizeSvg.ts, diagramFont.ts, useDiagramRender.ts, useToasts.ts
+    sanitizeSvg.ts, diagramFont.ts, useDiagramRender.ts, useDiagramScheme.ts, useToasts.ts
     export.ts               # SVG→PNG(canvas), 기본 파일명 (클립보드·다운로드·글꼴 임베드 코드 제거)
     exportActions.ts        # 내보내기 동작 → host.saveAs
     settings.ts             # 설정 키·기본값·검증
@@ -97,12 +97,12 @@ src/
     Toolbar.tsx             # 블록 선택기 | 문법·유형 chip | 레이아웃 컨트롤 | Export 메뉴
     BlockPicker.tsx         # 블록 드롭다운 (2개 이상일 때만)
     EmptyState.tsx          # 블록 없음 / 읽기 전용 안내
-    PngSaveBar.tsx          # PNG 2단계 내보내기의 "PNG 준비됨 — 저장" 버튼
+    ExportBar.tsx           # 준비가 필요한 내보내기(PNG, 다크일 때 SVG)의 "준비됨 — 저장" 버튼
     EditorPane.tsx, CodeEditor.tsx, Preview.tsx, SplitHandle.tsx, LayoutControls.tsx,
     ExportMenu.tsx, Toasts.tsx, Menu.tsx, Popover.tsx, Controls.tsx, Icons.tsx
   styles/
     theme.css               # 크롬 색·글꼴: --orca-* 변수 매핑 (light/dark 공통)
-    workbench.css           # Orca가 주지 않는 값만: 간격, 컨트롤 크기, 다이어그램 paper, 문법 하이라이트 색
+    workbench.css           # Orca가 주지 않는 값만: 간격, 컨트롤 크기, 문법 하이라이트 색(다이어그램 paper는 팔레트 값)
 ```
 
 의존 방향: `components → lib, doc, host(types만)`, `doc → lib/syntax`, `lib`은 `host`를 모른다. Orca API(`window.orca`)를 직접 부르는 곳은 `host/orcaHost.ts`뿐이다.
@@ -120,9 +120,9 @@ src/
 - 금지 API: `navigator.clipboard`, `document.execCommand('copy')`, `<a download>`, `window.open`, 원격 URL `fetch`, `localStorage`/`sessionStorage`/IndexedDB.
 - `host.saveAs`(Orca `files.saveAs`)는 클릭 핸들러에서 시작한 흐름 안에서만 호출한다.
 - 문법 경계: 컴포넌트와 export 코드는 `DiagramSyntax`를 거쳐서만 렌더·하이라이트·유형 정보를 얻는다. 특정 문법 모듈을 직접 import하지 않는다.
-- Mermaid: `diagramTheme.ts`의 `diagramPadConfig`로 초기화하고 `htmlLabels: false`와 `sequence.mirrorActors: true`만 덮어쓴다. `securityLevel: 'strict'`, `suppressErrorRendering: true` 유지, `themeCSS`와 전역 `layout` 금지, Mermaid SVG를 겨냥한 CSS 금지. 다크 테마에서도 다이어그램은 이 라이트 테마로만 그린다.
-- PlantUML: `renderPlantuml`로만 렌더한다. `@start…` 줄 바로 뒤에 `THEME_STYLE`을 넣되(스타일 블록 `uml`, `mindmap`, `wbs`, `gantt`, `json`, `yaml`만), 파일에 쓰이는 소스는 절대 바꾸지 않는다. 모든 SVG는 `sanitizeSvg`를 통과시킨다. 엔진은 `plantumlEngine.ts`의 동적 `import()` 뒤에 두고, stdlib loader는 `themes.js`, `openiconic.js` 외에는 거절한다.
-- 색과 글꼴: Orca가 주는 값(`--orca-background`, `--orca-foreground`, `--orca-card`, `--orca-popover`, `--orca-primary`, `--orca-secondary`, `--orca-muted`, `--orca-accent`, `--orca-destructive`, `--orca-border`, `--orca-input`, `--orca-ring`, `--orca-radius`, `--orca-font-sans`, `--orca-font-mono`)은 반드시 그 변수를 쓴다. Workbench 토큰은 Orca가 주지 않는 값(간격, 컨트롤 높이, 문법 하이라이트 색, 다이어그램 paper)에만 쓴다. 색을 하드코딩하지 않는다.
+- Mermaid: `diagramTheme.ts`의 `diagramPadConfig`로 초기화하고 `htmlLabels: false`와 `sequence.mirrorActors: true`만 덮어쓴다. `securityLevel: 'strict'`, `suppressErrorRendering: true` 유지, `themeCSS`와 전역 `layout` 금지, Mermaid SVG를 겨냥한 CSS 금지. `diagramPadConfig(scheme)`가 팔레트(`PALETTES`)에서 모든 색을 명시해, Mermaid가 라이트 paper를 전제로 색을 파생하지 못하게 한다. 블록이 자기 `theme`/`themeVariables`를 정하면(front matter, `%%{init}%%`) 다크에서도 라이트로 그리고 결과에 `scheme: "light"`를 담는다.
+- PlantUML: `renderPlantuml`로만 렌더한다. `@start…` 줄 바로 뒤에 `themeStyle(fontName, palette)`가 만든 줄을 넣되(스타일 블록 `uml`, `mindmap`, `wbs`, `gantt`, `json`, `yaml`만), 파일에 쓰이는 소스는 절대 바꾸지 않는다. raw 본문과 `!theme` 블록은 다크에서도 라이트로 그린다. 모든 SVG는 `sanitizeSvg`를 통과시킨다. 엔진은 `plantumlEngine.ts`의 동적 `import()` 뒤에 두고, stdlib loader는 `themes.js`, `openiconic.js` 외에는 거절한다.
+- 색과 글꼴: Orca가 주는 값(`--orca-background`, `--orca-foreground`, `--orca-card`, `--orca-popover`, `--orca-primary`, `--orca-secondary`, `--orca-muted`, `--orca-accent`, `--orca-destructive`, `--orca-border`, `--orca-input`, `--orca-ring`, `--orca-radius`, `--orca-font-sans`, `--orca-font-mono`)은 반드시 그 변수를 쓴다. Workbench 토큰은 Orca가 주지 않는 값(간격, 컨트롤 높이, 문법 하이라이트 색)에만 쓴다. 다이어그램 색과 paper는 scheme별 팔레트(`diagramTheme.ts`의 `PALETTES`, Workbench `dg-*` 값)에서 온다. 그 밖에는 색을 하드코딩하지 않는다.
 - 단축키: 플러그인 고유 단축키를 두지 않는다. CodeMirror 기본 키(편집, undo, 검색 `searchKeymap`)만 동작한다.
 - 복사한 코드(vendored): `docs/VENDORED.md`에 파일마다 원본 레포·경로·커밋·의도된 차이를 적는다. 복사한 파일을 고칠 때는 같은 변경에서 그 파일의 "의도된 차이"를 갱신한다. mermaid-studio에서 온 파일은 MIT 고지를 `THIRD_PARTY_NOTICES.md`에 유지한다.
 - 파일 naming: 컴포넌트는 `PascalCase.tsx`, 그 외는 `camelCase.ts`. 테스트는 원본 옆의 `*.test.ts(x)`, E2E는 `e2e/`.
@@ -186,13 +186,15 @@ src/
 에디터 내용을 실시간으로 렌더하고, preview를 마우스로 확대·이동한다.
 
 - Input: 현재 블록 소스, 마우스 휠/핀치, 드래그, 툴바의 −/+/%/Fit
-- Output: 흰 paper 위의 SVG, 오류 배너
+- Output: 그 scheme의 paper 위의 SVG, 오류 배너
 - Business rules:
   - 렌더 규칙은 DiagramPad FR-1을 따른다. 200ms debounce, 문법 오류 시 마지막 성공 렌더를 흐리게(opacity .4, grayscale) 유지하고 "Showing last valid render" pill을 표시한다. 오류 줄 정보가 있으면 해당 줄 배경, gutter 점, wavy underline, "Go to line"을 보인다. 오류 줄 번호는 블록 기준이다(에디터가 블록만 보여주므로).
   - 진단은 목록이다. 한 번의 렌더가 오류와 경고를 여러 개 돌려줄 수 있고(`RenderOutcome.diagnostics`), 에디터는 그 전부를 표시한다(오류는 줄 배경·gutter·밑줄, 경고는 밑줄만). 오류 배너는 첫 오류의 메시지와 코드(C&C는 `E_*`)를 보이고 오류가 더 있으면 "+N more"를 붙인다. 상태줄은 `N errors`/`N warnings`를 보이며, 렌더가 성공해도 경고가 있으면 "Rendered in N ms"와 함께 `N warnings`를 보인다.
   - C&C 렌더 규칙: 오류가 하나라도 있으면 모델을 만들지 않고 마지막 성공 렌더를 흐리게 남긴다. 경고만 있으면 정상 렌더와 함께 경고 수를 보인다. 진단 메시지는 영어이고 코드(`E_*`/`W_*`)는 `docs/DSL.md` 8장을 따른다. `desc`, `caption`, prop 값은 SVG `<title>` 툴팁으로만 보인다(인스펙터와 범례는 없다). 표기법은 current(박스, pill, 경계 밖의 ■ 포트와 ○ 롤) 하나다.
   - PlantUML 렌더 규칙(한 번에 하나, 최신 소스만, 20초 timeout, stdlib·include·emoji 미지원 안내)은 DiagramPad와 같다.
-  - 다이어그램은 테마와 상관없이 흰 paper 카드 위에 DiagramPad 라이트 테마로 그린다. paper 바깥의 preview 배경과 테두리는 Orca 변수를 따른다.
+  - 다이어그램은 프레임 테마(`<html>`의 `dark` 클래스, 없으면 라이트)에 맞는 DiagramPad 팔레트로 그리고, 그린 scheme의 paper(라이트 #FFFFFF, 다크 #18181B) 카드 위에 놓는다. 별도 설정은 없다. paper 바깥의 preview 배경과 테두리는 Orca 변수를 따른다.
+  - 테마를 입힐 수 없는 블록(Mermaid `theme`/`themeVariables`를 직접 정한 블록, PlantUML raw·`!theme` 블록)은 다크에서도 라이트로 그리고 흰 paper에 놓는다. paper는 요청한 scheme이 아니라 실제로 그려진 scheme을 따른다.
+  - 테마가 바뀌면 프레임을 다시 열지 않고 현재 소스를 새 scheme으로 다시 그린다. 현재 소스에 오류가 있으면 마지막 성공 소스를 새 scheme으로 다시 그리고 오류 표시는 그대로 둔다. 커서, undo, 줌/팬은 유지된다.
   - 줌: modifier 없는 휠과 트랙패드 핀치로 포인터 위치 기준 확대/축소한다. 범위 25–400%, 휠 한 번당 변화량은 DiagramPad `wheelZoom`과 같다.
   - 팬: 왼쪽 버튼 드래그나 가운데 버튼 드래그로 상하좌우 이동한다. modifier는 필요 없다. 커서는 평소 `grab`, 드래그 중 `grabbing`이고, 드래그 중에는 pointer capture로 프레임 밖까지 추적한다.
   - 툴바 버튼: −/+(10%), % 표시 클릭 시 100%, Fit.
@@ -206,18 +208,20 @@ src/
 
 마지막 성공 렌더를 Orca 저장 다이얼로그로 파일에 저장한다.
 
-- Input: 툴바 Export 메뉴의 "SVG file", "PNG image…", PngSaveBar의 "Save PNG" 버튼
+- Input: 툴바 Export 메뉴의 "SVG file", "PNG image…", 저장 바(ExportBar)의 "Save" 버튼
 - Output: Orca 저장 다이얼로그(`files.saveAs`), 결과 `saved` / `cancelled` / `unavailable`
 - Business rules:
-  - SVG: 마지막 성공 렌더 SVG를 그대로 저장한다. 글꼴은 임베드하지 않고 이름(Orca UI 글꼴 목록)만 남는다. `mimeType: image/svg+xml`.
+  - 내보내기는 화면 테마와 상관없이 항상 라이트이고, 마지막 성공 렌더의 소스를 반영한다. 보이는 렌더가 다크이면 같은 소스를 라이트로 다시 그린 SVG를 쓴다.
+  - SVG: 라이트 SVG를 저장한다. 글꼴은 임베드하지 않고 이름(Orca UI 글꼴 목록)만 남는다. `mimeType: image/svg+xml`.
   - PNG: 위 SVG를 canvas로 그린 2x PNG이고, 배경은 흰색으로 고정한다. 투명 배경 옵션은 없다. PNG data는 `data:` URL로 만들어 canvas taint를 피한다.
   - 기본 파일명(다이얼로그 제안값): 블록이 하나면 `{유형}.{svg|png}`, 여러 개면 `{유형}-{순번}.{svg|png}`. 유형을 모르면 `diagram`이다(예: `flowchart.svg`, `sequence-2.png`, `cnc.svg`). 최종 이름은 사용자가 다이얼로그에서 정한다.
-  - SVG는 한 단계다. "SVG file" 클릭 핸들러 안에서 동기로 SVG 문자열을 만들고 바로 `saveAs`를 부른다.
-  - PNG는 두 단계다. `saveAs`는 사용자 제스처 안에서만 동작하는데, SVG→PNG 변환은 비동기라 제스처가 만료될 수 있기 때문이다.
-    1. "PNG image…"를 누르면 메뉴를 닫고 변환을 시작한다. 툴바에 "Preparing PNG…" 진행 표시가 뜬다.
-    2. 변환이 끝나면 PngSaveBar에 "PNG ready — Save"(크기 표시 포함, 예: `1840×960`) 버튼과 취소(×) 버튼을 띄운다. "Save"를 누르면 그 클릭 핸들러 안에서 `saveAs`를 부른다.
-    3. 준비된 PNG는 그 시점의 렌더 결과로 고정된다. 준비 후 소스가 바뀌어도 바뀐 결과로 다시 만들지 않는다. 바에 "준비한 뒤 다이어그램이 바뀌었어" 표시를 하고, 사용자는 취소한 뒤 다시 준비할 수 있다.
-    4. 바는 저장, 취소, 블록 전환, 에디터 닫기 중 하나가 일어날 때 사라진다.
+  - 보이는 렌더가 라이트이면 SVG는 한 단계다. "SVG file" 클릭 핸들러 안에서 동기로 SVG 문자열을 만들고 바로 `saveAs`를 부른다.
+  - PNG는 두 단계다. `saveAs`는 사용자 제스처 안에서만 동작하는데, SVG→PNG 변환은 비동기라 제스처가 만료될 수 있기 때문이다. 보이는 렌더가 다크이면 SVG도 같은 이유(라이트 재렌더가 비동기)로 두 단계이고 PNG와 같은 저장 바를 쓴다.
+    1. "PNG image…"(또는 다크일 때 "SVG file")를 누르면 메뉴를 닫고 준비를 시작한다. 보이는 렌더가 다크이면 먼저 같은 소스를 라이트로 다시 그린다. 툴바에 "Preparing PNG…"(SVG는 "Preparing SVG…") 진행 표시가 뜬다.
+    2. 준비가 끝나면 저장 바에 "PNG ready"(크기 표시 포함, 예: `1840×960`; SVG는 "SVG ready") 버튼과 취소(×) 버튼을 띄운다. "Save"를 누르면 그 클릭 핸들러 안에서 `saveAs`를 부른다.
+    3. 준비된 내보내기는 그 시점의 소스로 고정된다. 준비 후 보이는 렌더의 소스가 바뀌어도 바뀐 결과로 다시 만들지 않는다. 바에 "준비한 뒤 다이어그램이 바뀌었어" 표시를 하고, 사용자는 취소한 뒤 다시 준비할 수 있다. 비교는 소스 기준이라 테마 전환만으로는 stale이 아니다.
+    4. 바는 저장, 취소, 블록 전환, 외부 변경(블록 교체나 열린 블록의 텍스트 변경), 테마 전환, 에디터 닫기 중 하나가 일어나면 사라진다. 준비 렌더는 1회성 렌더라 화면 렌더와 서로 밀어내지 않는다.
+    5. 라이트 렌더가 실패하거나 시간이 지나면 바를 닫고 오류 토스트로 알리며 원인을 `console.error`로 남긴다. PlantUML이 이전의 느린 호출로 바쁘면 준비 중 표시를 유지하다가 기존 BUSY 메시지로 끝난다.
   - `saveAs` 결과가 `saved`면 "Saved" 토스트를 띄우고, `cancelled`면 아무것도 하지 않는다(PNG 바는 남겨서 다시 저장할 수 있게 한다). `unavailable`이면 "이 Orca에서는 내보내기를 쓸 수 없어" 토스트를 띄운다.
   - 클립보드 복사(이미지, SVG markup, 소스, Markdown 블록)는 제공하지 않는다.
   - 내보내기 단축키는 없다.
@@ -271,11 +275,11 @@ src/
 - Input: 프레임 CSS 변수, `<html>`의 `light`/`dark` 클래스, `orca.on('theme')`, `editor.readTypography`, `editor.typography.changed`(`events.subscribe`로 구독, capability 불필요)
 - Output: 즉시 갱신된 UI
 - Business rules:
-  - 크롬(툴바, 메뉴, 팝오버, 토스트, 오류 배너, PngSaveBar, split handle, preview 배경)의 색과 radius는 `--orca-*` 변수만 쓴다. UI 글꼴은 `--orca-font-sans`다.
+  - 크롬(툴바, 메뉴, 팝오버, 토스트, 오류 배너, 저장 바, split handle, preview 배경)의 색과 radius는 `--orca-*` 변수만 쓴다. UI 글꼴은 `--orca-font-sans`다.
   - 코드 에디터의 글꼴은 Orca 파일 에디터 설정을 따른다. `editor.readTypography`의 `cssFontFamily`, `fontSize`, `fontWeight`, `lineHeight`, `fontLigatures`를 CodeMirror에 적용하고, `editor.typography.changed`가 오면 바로 다시 적용한다(Orca 에디터 줌 포함). 읽기에 실패하면 `--orca-font-mono`와 Workbench 기본 크기로 대체한다. word wrap은 Orca 값이 아니라 플러그인 설정(FR-7)을 따른다.
   - CodeMirror 테마(배경, 선택, 커서, gutter, active line)는 `--orca-*` 변수를 참조하는 CSS로 만들어서 테마 전환 시 다시 만들 필요가 없게 한다.
   - 문법 하이라이트 색은 Orca가 주지 않으므로 Workbench 값을 쓴다. 라이트 세트는 `:root`, 다크 세트는 `html.dark` 범위에 둔다. 다크 세트는 라이트 세트와 같은 색상(hue)을 밝게 한 값이고, Orca 다크 배경에서 대비 4.5:1 이상이다. 하이라이트 색은 CSS 변수(`--dp-hl-*`)로만 참조한다.
-  - 다이어그램 paper와 다이어그램 자체는 테마와 무관하게 라이트로 고정한다(FR-4).
+  - 다이어그램과 그 paper는 Orca 테마를 따른다. `<html>`에 `dark` 클래스가 있으면 다크 팔레트, 없으면(또는 `light`) 라이트 팔레트이고 별도 설정은 없다(FR-4). 내보내기는 항상 라이트다(FR-5).
   - 다이어그램 안의 글꼴은 Orca UI 글꼴(`--orca-font-sans`)을 따른다. 렌더러가 처음 시작할 때 읽어 Mermaid `fontFamily`와 PlantUML `defaultFontName`에 넣고, 변수가 없으면 `ui-sans-serif, system-ui, sans-serif`를 쓴다. 글꼴 파일은 번들하지 않는다.
 - Edge cases:
   - 테마 전환 중에도 에디터 상태(커서, undo, 줌/팬)는 유지된다. 프레임이 다시 로드되지 않으므로 자연히 유지된다.
@@ -297,7 +301,7 @@ src/
 
 ## Quality Attributes
 
-- Performance: 노드 50개 이하 Mermaid는 입력 후(200ms debounce 포함) 1초 안에 preview가 갱신된다. PlantUML 첫 렌더는 엔진 로드를 포함해 3초 안, 이후는 1초 안이다. C&C도 `.cnc`를 DSL 예시(`docs/DSL.md` 2장)로 열면 ELK 로드를 포함해 3초 안에 첫 preview가 보이고, 이후 편집은 상태줄 `Rendered in N ms`의 N이 1000 이하다. 블록 추출과 블록 치환은 1MB md에서 50ms 이하다.
+- Performance: 노드 50개 이하 Mermaid는 입력 후(200ms debounce 포함) 1초 안에 preview가 갱신된다. PlantUML 첫 렌더는 엔진 로드를 포함해 3초 안, 이후는 1초 안이다. 테마를 바꾸면 노드 50개 이하 Mermaid는 1초 안에 새 테마로 다시 그려진다. C&C도 `.cnc`를 DSL 예시(`docs/DSL.md` 2장)로 열면 ELK 로드를 포함해 3초 안에 첫 preview가 보이고, 이후 편집은 상태줄 `Rendered in N ms`의 N이 1000 이하다. 블록 추출과 블록 치환은 1MB md에서 50ms 이하다.
 - 설치 용량: Orca 한도(파일 2000개, 전체 50 MiB, 스크립트 하나 16 MiB, `.ts/.tsx` 하나 1 MiB) 안이다. `scripts/check-plugin-size.mjs`를 `postbuild`로 돌린다. 예상치는 Mermaid 약 6.5 MB + PlantUML 약 8.4 MB + ELK 약 1.5 MB다.
 - Scalability: 해당 없음(단일 사용자).
 - Availability: 해당 없음. 네트워크와 무관하게 동작한다.
@@ -317,7 +321,7 @@ src/
 - 프레임은 파일 경로를 모른다. 경로 기반 기능(최근 블록 기억, 파일명 기반 내보내기 이름)은 만들지 않는다.
 - 네트워크 요청, 런타임 폰트·에셋 fetch를 하지 않는다. 모든 에셋은 번들하고 플러그인 origin에서 서빙한다. Orca 리스팅 정책상 폰트는 WOFF/WOFF2만 쓴다(TTF/OTF 금지).
 - PNG 배경은 흰색 고정, 2x 고정이다. 투명 배경 옵션은 없다.
-- 다이어그램은 라이트로만 렌더한다.
+- 내보내기는 라이트로만 렌더한다. 화면은 Orca 테마를 따르지만, 테마를 입힐 수 없는 블록은 다크에서도 라이트로 그린다.
 - 캔버스 편집, 수동 레이아웃, 블록 추가·삭제, 새 파일 템플릿(`newFiles`), 플러그인 단축키는 만들지 않는다.
 - 설치 시 빌드가 없으므로 `editor/`를 항상 최신 빌드로 커밋한다.
 - 대상 환경은 macOS 최신 + Orca 데스크톱 최신이다. 다른 OS 대응 코드는 넣지 않는다.
@@ -353,4 +357,5 @@ src/
 - 2026-12-14: C&C의 `desc`, `caption`, prop 값은 SVG `<title>` 툴팁으로만 보이고, 인스펙터와 범례는 만들지 않는다.
 - 2026-12-14: C&C 진단 메시지는 영어로 쓰고 코드(`E_*`/`W_*`)는 `docs/DSL.md`를 그대로 따른다.
 - 2026-12-15: 다크 모드 문법 하이라이트 색은 라이트 세트와 같은 색상(hue)의 밝은 값으로 정한다(comment는 회색 #9a9aa4). Orca 다크 배경 대비는 모두 4.5:1 이상이다. 사용자가 Workbench 세트를 기다리지 않고 바로 고치기를 원했다.
-- 2026-12-15: 경고 글자(상태바 경고 수, PNG stale 안내)는 `--dp-warning-ink`를 쓴다. 라이트는 Workbench `warning-ink`(#92400e, 흰 배경 7.1:1), 다크는 #d97706(6.2:1)이다. 검색 일치 강조와 물결 밑줄은 계속 `--dp-warning`(#d97706)을 쓴다.
+- 2026-12-15: 경고 글자(상태바 경고 수, 내보내기 stale 안내)는 `--dp-warning-ink`를 쓴다. 라이트는 Workbench `warning-ink`(#92400e, 흰 배경 7.1:1), 다크는 #d97706(6.2:1)이다. 검색 일치 강조와 물결 밑줄은 계속 `--dp-warning`(#d97706)을 쓴다.
+- 2026-12-15: 다이어그램은 Orca 테마(`<html>`의 `dark` 클래스)를 따라 Workbench `dg-*` 팔레트로 그리고, 내보내기(SVG, PNG)는 항상 라이트로 그린다. 테마를 입힐 수 없는 블록(Mermaid 자체 `theme`/`themeVariables`, PlantUML raw·`!theme`)은 다크에서도 라이트로 그린다. 이전 결정("다이어그램은 항상 라이트, 흰 paper")을 대체한다. 다크 화면에서는 SVG도 라이트로 다시 그리는 준비 단계를 거쳐 저장 바의 Save 클릭에서 저장한다(라이트 화면의 SVG는 지금처럼 메뉴 클릭 한 번). 별도 설정은 두지 않는다.
