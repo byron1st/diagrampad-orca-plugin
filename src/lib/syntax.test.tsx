@@ -37,7 +37,7 @@ test("renders with the given syntax and passes its diagnostics through", async (
     await vi.advanceTimersByTimeAsync(RENDER_DEBOUNCE_MS);
   });
   // The given syntax renders even when the source looks like another one.
-  expect(fake.render).toHaveBeenCalledWith("graph TD\nbroken");
+  expect(fake.render).toHaveBeenCalledWith("graph TD\nbroken", "light");
   expect(result.current.diagnostics).toEqual([{ severity: "error", message: "Bad fake", from: { line: 2, column: 1 } }]);
   expect(result.current.status).toBe("error");
 });

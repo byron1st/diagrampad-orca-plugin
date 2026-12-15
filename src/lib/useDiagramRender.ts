@@ -34,7 +34,8 @@ export function useDiagramRender(code: string, syntax: DiagramSyntax, resetKey?:
         setState({ svg: null, diagnostics: NONE, status: "idle", ms: null, code, syntax, resetKey });
         return;
       }
-      void syntax.render(code).then((result) => {
+      // Always light until the app follows the host theme.
+      void syntax.render(code, "light").then((result) => {
         if (id !== latest.current) return;
         setState((prev) => {
           const keep = prev.resetKey === resetKey ? prev : { ...prev, svg: null, ms: null };

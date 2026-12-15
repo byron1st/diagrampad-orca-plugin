@@ -98,7 +98,7 @@ test("a prop value loses forbidden characters like every other text, before it i
 
 test("a font family with quotes and markup characters stays an attribute value", async () => {
   const hostile = { sans: `"Inter Var", 'Segoe UI', sans-serif`, mono: `Mono <b>&</b> "x"` };
-  const out = await renderCncWith("A : component { port p }", { ...deps, fonts: hostile });
+  const out = await renderCncWith("A : component { port p }", "light", { ...deps, fonts: hostile });
   if (!out.ok) throw new Error(JSON.stringify(out.diagnostics));
   expectExportable(out.svg);
   const parsed = new DOMParser().parseFromString(out.svg, "image/svg+xml");

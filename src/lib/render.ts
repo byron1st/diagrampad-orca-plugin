@@ -1,23 +1,30 @@
 import mermaid, { type MermaidConfig } from "mermaid";
 import { diagramFontFamily, loadDiagramFont } from "./diagramFont";
-import { diagramPadConfig, withFontFamily } from "./diagramTheme";
+import { diagramPadConfig, withFontFamily, type DiagramScheme } from "./diagramTheme";
 import type { Diagnostic, RenderOutcome } from "./syntax";
 
 /**
- * The DiagramPad theme; htmlLabels: false keeps labels as SVG <text> so the SVG-to-PNG canvas path keeps text.
+ * The DiagramPad theme for a scheme; htmlLabels: false keeps labels as SVG <text> so the SVG-to-PNG canvas path keeps text.
  * Sequence diagrams keep Mermaid's bottom actors (mirrorActors) so they do not look cut off.
  */
-export const renderConfig: MermaidConfig = { ...diagramPadConfig, htmlLabels: false, sequence: { ...diagramPadConfig.sequence, mirrorActors: true } };
+export function renderConfig(scheme: DiagramScheme): MermaidConfig {
+  const config = diagramPadConfig(scheme);
+  return { ...config, htmlLabels: false, sequence: { ...config.sequence, mirrorActors: true } };
+}
 
-// mermaid.initialize is global; run it once.
-let initialized = false;
+// mermaid.initialize is global and Mermaid reads it when its queue runs a call, so each render (initialize for its
+// scheme, parse, render) runs as one unit on this chain; two schemes never overlap.
+let chain: Promise<unknown> = Promise.resolve();
+// The scheme Mermaid is initialized for, or null before the first (or after a failed) initialize.
+let configured: DiagramScheme | null = null;
 let counter = 0;
 
-function init(): void {
-  if (initialized) return;
+function initialize(scheme: DiagramScheme): void {
+  if (configured === scheme) return;
+  configured = null;
   // Orca's UI font, read now rather than at import: the frame's --orca-* variables are in place by the first render.
-  mermaid.initialize(withFontFamily(renderConfig, diagramFontFamily()));
-  initialized = true;
+  mermaid.initialize(withFontFamily(renderConfig(scheme), diagramFontFamily()));
+  configured = scheme;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -95,20 +102,31 @@ export function toSourceLine(code: string, line: number): number {
   return offset + line;
 }
 
-export async function renderMermaid(code: string): Promise<RenderOutcome> {
+/** A block that sets its own `theme` or `themeVariables` (front matter, %%{init}%%) is drawn the way its author styled it, on a light paper. */
+const hasOwnTheme = (config: MermaidConfig): boolean => config.theme !== undefined || config.themeVariables !== undefined;
+
+async function renderUnit(code: string, scheme: DiagramScheme): Promise<RenderOutcome> {
   counter += 1;
   const started = performance.now();
   try {
-    init();
+    initialize(scheme);
     // parse() throws with position details; render() alone may hide them.
-    await mermaid.parse(code);
+    const { config } = await mermaid.parse(code);
+    const drawn = scheme === "dark" && hasOwnTheme(config) ? "light" : scheme;
+    initialize(drawn);
     await loadDiagramFont(code);
     const { svg } = await mermaid.render(`diagrampad-${counter}`, code);
-    return { ok: true, svg, ms: Math.round(performance.now() - started), diagnostics: [] };
+    return { ok: true, svg, ms: Math.round(performance.now() - started), diagnostics: [], scheme: drawn };
   } catch (error: unknown) {
     console.error("Mermaid render failed", error);
     const diagnostic = toDiagnostic(error);
     if (diagnostic.from) diagnostic.from.line = toSourceLine(code, diagnostic.from.line);
     return { ok: false, diagnostics: [diagnostic] };
   }
+}
+
+export function renderMermaid(code: string, scheme: DiagramScheme): Promise<RenderOutcome> {
+  const run = chain.then(() => renderUnit(code, scheme));
+  chain = run;
+  return run;
 }

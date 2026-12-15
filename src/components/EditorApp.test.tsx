@@ -13,7 +13,7 @@ import { DEFAULT_SETTINGS, type Settings } from "../lib/settings";
 import EditorApp, { CONFLICT_TEXT } from "./EditorApp";
 
 // The diagram engines do not run in jsdom; each render echoes its source so the preview shows what was rendered.
-const fakeRender = vi.hoisted(() => async (code: string) => ({ ok: true as const, svg: `<svg viewBox="0 0 10 5"><text>${code}</text></svg>`, ms: 1, diagnostics: [] }));
+const fakeRender = vi.hoisted(() => async (code: string) => ({ ok: true as const, svg: `<svg viewBox="0 0 10 5"><text>${code}</text></svg>`, ms: 1, diagnostics: [], scheme: "light" as const }));
 vi.mock("../lib/render", () => ({ renderMermaid: vi.fn(fakeRender) }));
 vi.mock("../lib/plantumlRender", () => ({ renderPlantuml: vi.fn(fakeRender) }));
 vi.mock("../lib/export", async (importOriginal) => ({ ...(await importOriginal<typeof import("../lib/export")>()), svgToPng: vi.fn() }));
@@ -423,7 +423,7 @@ describe("render diagnostics", () => {
   });
 
   test("a render that only warns shows the warning count but no error state anywhere", async () => {
-    renderOutcomes({ warn: { ok: true, svg: '<svg viewBox="0 0 10 5"><text>warn</text></svg>', ms: 7, diagnostics: [NOTE] } });
+    renderOutcomes({ warn: { ok: true, svg: '<svg viewBox="0 0 10 5"><text>warn</text></svg>', ms: 7, diagnostics: [NOTE], scheme: "light" } });
     const { container } = await setup({ kind: "mermaid", text: "warn", settings: { layout: "single", singlePane: "preview" } });
     await previewShows("warn");
     expect(container.querySelector(".status-warning")?.textContent).toBe("1 warning");

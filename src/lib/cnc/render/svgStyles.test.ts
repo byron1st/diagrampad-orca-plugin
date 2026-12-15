@@ -1,7 +1,9 @@
 import { expect, test } from "vitest";
 import { BIND_PREFIX } from "./graph";
 import { expectExportable, renderOk } from "./testSupport";
-import { BIND_DASH, COLORS, DASHES, SIZES } from "./theme";
+import { BIND_DASH, DASHES, SIZES, cncColors } from "./theme";
+
+const COLORS = cncColors("light");
 
 const STROKE = String(SIZES.stroke);
 
