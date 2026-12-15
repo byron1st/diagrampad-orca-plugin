@@ -37,14 +37,21 @@
   /* Search match highlight (Orca has no warning color) */
   --dp-warning: #d97706;
 
-  /*
-   * Syntax highlight colors (Workbench light set). Dark mode uses the same set for now; a dark set
-   * goes under html.dark once defined in Workbench (SPEC FR-8 open question).
-   */
+  /* Syntax highlight colors (Workbench light set) */
   --dp-hl-keyword: #6d28d9;
   --dp-hl-type: #0369a1;
   --dp-hl-string: #b45309;
   --dp-hl-operator: #1d4ed8;
   --dp-hl-literal: #047857;
   --dp-hl-comment: #6b6b74;
+}
+
+/* Dark set: the same hues, lightened to at least 4.5:1 on Orca's dark background (SPEC FR-8) */
+html.dark {
+  --dp-hl-keyword: #c4b5fd;
+  --dp-hl-type: #7dd3fc;
+  --dp-hl-string: #fcd34d;
+  --dp-hl-operator: #93c5fd;
+  --dp-hl-literal: #6ee7b7;
+  --dp-hl-comment: #9a9aa4;
 }

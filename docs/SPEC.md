@@ -274,7 +274,7 @@ src/
   - 크롬(툴바, 메뉴, 팝오버, 토스트, 오류 배너, PngSaveBar, split handle, preview 배경)의 색과 radius는 `--orca-*` 변수만 쓴다. UI 글꼴은 `--orca-font-sans`다.
   - 코드 에디터의 글꼴은 Orca 파일 에디터 설정을 따른다. `editor.readTypography`의 `cssFontFamily`, `fontSize`, `fontWeight`, `lineHeight`, `fontLigatures`를 CodeMirror에 적용하고, `editor.typography.changed`가 오면 바로 다시 적용한다(Orca 에디터 줌 포함). 읽기에 실패하면 `--orca-font-mono`와 Workbench 기본 크기로 대체한다. word wrap은 Orca 값이 아니라 플러그인 설정(FR-7)을 따른다.
   - CodeMirror 테마(배경, 선택, 커서, gutter, active line)는 `--orca-*` 변수를 참조하는 CSS로 만들어서 테마 전환 시 다시 만들 필요가 없게 한다.
-  - 문법 하이라이트 색은 Orca가 주지 않으므로 Workbench 값을 쓴다. 1차 구현은 라이트 세트만 넣고, 다크 모드에서도 임시로 같은 값을 쓴다. 다크 세트는 사용자가 Workbench에서 정의해 오면 `html.dark` 범위로 추가한다. 하이라이트 색은 CSS 변수(`--dp-hl-*`)로만 참조해서, 다크 세트를 추가할 때 CSS만 바꾸면 되게 한다.
+  - 문법 하이라이트 색은 Orca가 주지 않으므로 Workbench 값을 쓴다. 라이트 세트는 `:root`, 다크 세트는 `html.dark` 범위에 둔다. 다크 세트는 라이트 세트와 같은 색상(hue)을 밝게 한 값이고, Orca 다크 배경에서 대비 4.5:1 이상이다. 하이라이트 색은 CSS 변수(`--dp-hl-*`)로만 참조한다.
   - 다이어그램 paper와 다이어그램 자체는 테마와 무관하게 라이트로 고정한다(FR-4).
   - 다이어그램 안의 글꼴은 Orca UI 글꼴(`--orca-font-sans`)을 따른다. 렌더러가 처음 시작할 때 읽어 Mermaid `fontFamily`와 PlantUML `defaultFontName`에 넣고, 변수가 없으면 `ui-sans-serif, system-ui, sans-serif`를 쓴다. 글꼴 파일은 번들하지 않는다.
 - Edge cases:
@@ -332,7 +332,7 @@ src/
 
 ## Open Questions
 
-- 다크 모드 문법 하이라이트 색: 사용자가 Workbench에서 정의해 온다. 그 전까지는 라이트 세트를 다크에서도 쓴다(FR-8).
+- 없음
 
 ## Decision Log
 
@@ -352,3 +352,4 @@ src/
 - 2026-12-14: 렌더 결과의 진단을 목록으로 넓힌다. 에디터는 오류와 경고를 모두 표시하고, 배너는 첫 오류와 코드, 오류가 더 있으면 "+N more"를 보이며, 상태줄은 성공 렌더에도 경고 수를 보인다.
 - 2026-12-14: C&C의 `desc`, `caption`, prop 값은 SVG `<title>` 툴팁으로만 보이고, 인스펙터와 범례는 만들지 않는다.
 - 2026-12-14: C&C 진단 메시지는 영어로 쓰고 코드(`E_*`/`W_*`)는 `docs/DSL.md`를 그대로 따른다.
+- 2026-12-15: 다크 모드 문법 하이라이트 색은 라이트 세트와 같은 색상(hue)의 밝은 값으로 정한다(comment는 회색 #9a9aa4). Orca 다크 배경 대비는 모두 4.5:1 이상이다. 사용자가 Workbench 세트를 기다리지 않고 바로 고치기를 원했다.
