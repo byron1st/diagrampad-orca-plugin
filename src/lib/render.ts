@@ -1,4 +1,5 @@
 import mermaid, { type MermaidConfig } from "mermaid";
+import { builtinClassDefs } from "./builtinClasses";
 import { diagramFontFamily, loadDiagramFont } from "./diagramFont";
 import { diagramPadConfig, withFontFamily, type DiagramScheme } from "./diagramTheme";
 import type { Diagnostic, RenderOutcome } from "./syntax";
@@ -102,8 +103,30 @@ export function toSourceLine(code: string, line: number): number {
   return offset + line;
 }
 
+/** Mermaid's default `maxTextSize` (a secure key: diagramPadConfig leaves it, and a block cannot raise it). */
+const MERMAID_MAX_TEXT_SIZE = 50_000;
+
 /** A block that sets its own `theme` or `themeVariables` (front matter, %%{init}%%) is drawn the way its author styled it, on a light paper. */
 const hasOwnTheme = (config: MermaidConfig): boolean => config.theme !== undefined || config.themeVariables !== undefined;
+
+/**
+ * Draws `code`, with the built-in class definitions after it when there are any. If that render fails (parse() already
+ * accepted the source, so the added lines are the suspect) it logs and draws the source alone.
+ */
+async function draw(id: string, code: string, classDefs: string[]): Promise<string> {
+  const withClasses = `${code}\n${classDefs.join("\n")}`;
+  // Past Mermaid's maxTextSize render() draws a "Maximum text size" placeholder instead of throwing, so the added lines
+  // must never push a source that fits over the limit.
+  if (classDefs.length > 0 && withClasses.length <= MERMAID_MAX_TEXT_SIZE) {
+    try {
+      return (await mermaid.render(id, withClasses)).svg;
+    } catch (error: unknown) {
+      console.error("Mermaid render with the built-in classes failed; drawing without them", error);
+      return (await mermaid.render(`${id}-plain`, code)).svg;
+    }
+  }
+  return (await mermaid.render(id, code)).svg;
+}
 
 async function renderUnit(code: string, scheme: DiagramScheme): Promise<RenderOutcome> {
   counter += 1;
@@ -111,11 +134,12 @@ async function renderUnit(code: string, scheme: DiagramScheme): Promise<RenderOu
   try {
     initialize(scheme);
     // parse() throws with position details; render() alone may hide them.
-    const { config } = await mermaid.parse(code);
+    const { diagramType, config } = await mermaid.parse(code);
     const drawn = scheme === "dark" && hasOwnTheme(config) ? "light" : scheme;
     initialize(drawn);
     await loadDiagramFont(code);
-    const { svg } = await mermaid.render(`diagrampad-${counter}`, code);
+    // The built-in classes are added only after parse() accepted the source, so error lines are the source's own.
+    const svg = await draw(`diagrampad-${counter}`, code, builtinClassDefs(code, diagramType, drawn));
     return { ok: true, svg, ms: Math.round(performance.now() - started), diagnostics: [], scheme: drawn };
   } catch (error: unknown) {
     console.error("Mermaid render failed", error);

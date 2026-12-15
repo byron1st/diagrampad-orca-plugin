@@ -193,6 +193,7 @@ src/
   - C&C 렌더 규칙: 오류가 하나라도 있으면 모델을 만들지 않고 마지막 성공 렌더를 흐리게 남긴다. 경고만 있으면 정상 렌더와 함께 경고 수를 보인다. 진단 메시지는 영어이고 코드(`E_*`/`W_*`)는 `docs/DSL.md` 8장을 따른다. `desc`, `caption`, prop 값은 SVG `<title>` 툴팁으로만 보인다(인스펙터와 범례는 없다). 표기법은 current(박스, pill, 경계 밖의 ■ 포트와 ○ 롤) 하나다.
   - PlantUML 렌더 규칙(한 번에 하나, 최신 소스만, 20초 timeout, stdlib·include·emoji 미지원 안내)은 DiagramPad와 같다.
   - 다이어그램은 프레임 테마(`<html>`의 `dark` 클래스, 없으면 라이트)에 맞는 DiagramPad 팔레트로 그리고, 그린 scheme의 paper(라이트 #FFFFFF, 다크 #18181B) 카드 위에 놓는다. 별도 설정은 없다. paper 바깥의 preview 배경과 테두리는 Orca 변수를 따른다.
+  - Mermaid flowchart, classDiagram, stateDiagram에는 `classDef` 없이 쓸 수 있는 내장 클래스 다섯 개(`accent`, `success`, `warning`, `danger`, `muted`; `:::name` 또는 `class X name`)가 있다. 소스가 이 이름을 단어로 쓰면 그린 scheme의 팔레트 톤(fill/stroke/text, `muted`는 `stroke-dasharray:4 3` 점선)으로 `classDef`를 렌더 입력 끝에만 붙인다. 파일 소스는 바뀌지 않고 오류 줄 번호도 그대로다(`parse()`는 원본으로 먼저 돈다). 작성자가 같은 이름의 `classDef`를 두면 그 이름은 붙이지 않는다. 붙인 렌더가 실패하면 `console.error`를 남기고 붙이지 않고 다시 그린다. 다른 Mermaid 유형, PlantUML, C&C에는 적용하지 않는다.
   - 테마를 입힐 수 없는 블록(Mermaid `theme`/`themeVariables`를 직접 정한 블록, PlantUML raw·`!theme` 블록)은 다크에서도 라이트로 그리고 흰 paper에 놓는다. paper는 요청한 scheme이 아니라 실제로 그려진 scheme을 따른다.
   - 테마가 바뀌면 프레임을 다시 열지 않고 현재 소스를 새 scheme으로 다시 그린다. 현재 소스에 오류가 있으면 마지막 성공 소스를 새 scheme으로 다시 그리고 오류 표시는 그대로 둔다. 커서, undo, 줌/팬은 유지된다.
   - 줌: modifier 없는 휠과 트랙패드 핀치로 포인터 위치 기준 확대/축소한다. 범위 25–400%, 휠 한 번당 변화량은 DiagramPad `wheelZoom`과 같다.
@@ -359,3 +360,4 @@ src/
 - 2026-12-15: 다크 모드 문법 하이라이트 색은 라이트 세트와 같은 색상(hue)의 밝은 값으로 정한다(comment는 회색 #9a9aa4). Orca 다크 배경 대비는 모두 4.5:1 이상이다. 사용자가 Workbench 세트를 기다리지 않고 바로 고치기를 원했다.
 - 2026-12-15: 경고 글자(상태바 경고 수, 내보내기 stale 안내)는 `--dp-warning-ink`를 쓴다. 라이트는 Workbench `warning-ink`(#92400e, 흰 배경 7.1:1), 다크는 #d97706(6.2:1)이다. 검색 일치 강조와 물결 밑줄은 계속 `--dp-warning`(#d97706)을 쓴다.
 - 2026-12-15: 다이어그램은 Orca 테마(`<html>`의 `dark` 클래스)를 따라 Workbench `dg-*` 팔레트로 그리고, 내보내기(SVG, PNG)는 항상 라이트로 그린다. 테마를 입힐 수 없는 블록(Mermaid 자체 `theme`/`themeVariables`, PlantUML raw·`!theme`)은 다크에서도 라이트로 그린다. 이전 결정("다이어그램은 항상 라이트, 흰 paper")을 대체한다. 다크 화면에서는 SVG도 라이트로 다시 그리는 준비 단계를 거쳐 저장 바의 Save 클릭에서 저장한다(라이트 화면의 SVG는 지금처럼 메뉴 클릭 한 번). 별도 설정은 두지 않는다.
+- 2026-12-15: Mermaid flowchart, classDiagram, stateDiagram에 내장 의미 클래스 다섯 개(`accent`, `success`, `warning`, `danger`, `muted`)를 둔다. Workbench DiagramTheme의 classDef 팔레트와 같은 이름·톤이고, 이름 다섯 개가 사용자 파일에 들어가는 작성 계약이다. 구현은 `mermaid.parse()` 성공 뒤 렌더 입력 끝에 `classDef`를 붙이는 방식이며(`themeCSS`와 SVG 대상 CSS는 쓰지 않는다), 작성자의 같은 이름 `classDef`가 이기고, 붙인 렌더가 실패하면 없이 다시 그린다.

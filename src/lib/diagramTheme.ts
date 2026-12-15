@@ -321,7 +321,9 @@ export const diagramPadHandDrawnConfig = (scheme: DiagramScheme): MermaidConfig 
 // Decisions (v1):
 // - No layout key: flowchart follows Mermaid 12's default (ELK); mindmap keeps its own layout.
 // - Front matter / %%{init}%% overrides are allowed; this config is a default, not a lock.
-// - Node colors are the author's classDef; no built-in classes.
+// - Node colors are the author's classDef, except five built-in classes (accent, success, warning, danger, muted) that
+//   flowchart, classDiagram and stateDiagram nodes can use without a classDef: builtinClasses.ts adds a `classDef` per used
+//   name, in the drawn scheme's tones, to the render input only (never the file). An author's classDef of the same name wins whole.
 // - Font: Orca's UI font, set through withFontFamily; exports name it and nothing is embedded.
 
 /** `config` with its diagram font (top-level and theme variable) set to `fontFamily`. */

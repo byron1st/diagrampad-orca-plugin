@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from "vitest";
+import { PALETTES } from "./diagramTheme";
 
 const mermaidMock = vi.hoisted(() => ({ initialize: vi.fn<(config: { themeVariables: { background: string } }) => void>(), parse: vi.fn(), render: vi.fn() }));
 vi.mock("mermaid", () => ({ default: mermaidMock }));
@@ -257,4 +258,173 @@ test("a failed render does not stop the ones queued behind it", async () => {
   const next = mod.renderMermaid("b", "light");
   expect((await failed).ok).toBe(false);
   expect(await next).toMatchObject({ ok: true, scheme: "light" });
+});
+
+// SPEC-1..5 / AC-1..5: the built-in classes are added to the render input only
+const FLOW_WITH_CLASSES = "flowchart TD\n  A:::success --> B:::muted";
+const injectedLines = (scheme: "light" | "dark"): string[] => [
+  `classDef success fill:${PALETTES[scheme].success.fill},stroke:${PALETTES[scheme].success.stroke},color:${PALETTES[scheme].success.ink}`,
+  `classDef muted fill:${PALETTES[scheme].muted.fill},stroke:${PALETTES[scheme].muted.stroke},color:${PALETTES[scheme].muted.ink},stroke-dasharray:4 3`,
+];
+
+test.each(["light", "dark"] as const)("renders a used built-in class with the %s tones after the source, parsing the source alone", async (scheme) => {
+  mermaidMock.render.mockResolvedValue({ svg: "<svg/>" });
+  expect(await mod.renderMermaid(FLOW_WITH_CLASSES, scheme)).toMatchObject({ ok: true, scheme });
+  expect(mermaidMock.parse).toHaveBeenCalledWith(FLOW_WITH_CLASSES);
+  expect(mermaidMock.render).toHaveBeenCalledTimes(1);
+  expect(mermaidMock.render).toHaveBeenCalledWith("diagrampad-1", [FLOW_WITH_CLASSES, ...injectedLines(scheme)].join("\n"));
+});
+
+test("a block drawn light because of its own theme gets the light tones", async () => {
+  mermaidMock.parse.mockResolvedValue({ diagramType: "flowchart-v2", config: { theme: "forest" } });
+  mermaidMock.render.mockResolvedValue({ svg: "<svg/>" });
+  await mod.renderMermaid(FLOW_WITH_CLASSES, "dark");
+  expect(mermaidMock.render).toHaveBeenCalledWith("diagrampad-1", [FLOW_WITH_CLASSES, ...injectedLines("light")].join("\n"));
+});
+
+test("leaves the render input alone when no built-in class is used, or the type does not take them", async () => {
+  mermaidMock.render.mockResolvedValue({ svg: "<svg/>" });
+  await mod.renderMermaid("flowchart TD\n  A --> B", "dark");
+  mermaidMock.parse.mockResolvedValue({ diagramType: "sequence", config: {} });
+  await mod.renderMermaid("sequenceDiagram\n  A->>B: success", "dark");
+  expect(mermaidMock.render.mock.calls).toEqual([
+    ["diagrampad-1", "flowchart TD\n  A --> B"],
+    ["diagrampad-2", "sequenceDiagram\n  A->>B: success"],
+  ]);
+});
+
+test("the built-in classes are left out when they would push the source past Mermaid's maxTextSize", async () => {
+  mermaidMock.render.mockResolvedValue({ svg: "<svg/>" });
+  const code = `flowchart TD\n  A:::success --> B\n  %% ${"x".repeat(50_000 - 40)}`;
+  expect(code.length).toBeLessThanOrEqual(50_000);
+  await mod.renderMermaid(code, "dark");
+  expect(mermaidMock.render.mock.calls).toEqual([["diagrampad-1", code]]);
+});
+
+test("an author's classDef of the same name keeps its built-in definition out", async () => {
+  mermaidMock.render.mockResolvedValue({ svg: "<svg/>" });
+  const code = "flowchart TD\n  A:::success --> B:::muted\n  classDef success fill:#f00";
+  await mod.renderMermaid(code, "light");
+  expect(mermaidMock.render).toHaveBeenCalledWith("diagrampad-1", `${code}\n${injectedLines("light")[1]}`);
+});
+
+test("a render that fails with the built-in classes is logged and drawn again without them", async () => {
+  const failure = new Error("classDef failed");
+  mermaidMock.render.mockRejectedValueOnce(failure).mockResolvedValue({ svg: "<svg>plain</svg>" });
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await mod.renderMermaid(FLOW_WITH_CLASSES, "dark")).toMatchObject({ ok: true, svg: "<svg>plain</svg>", scheme: "dark" });
+  expect(log).toHaveBeenCalledWith(expect.stringContaining("built-in classes"), failure);
+  expect(mermaidMock.render.mock.calls.map(([, source]: unknown[]) => source)).toEqual([[FLOW_WITH_CLASSES, ...injectedLines("dark")].join("\n"), FLOW_WITH_CLASSES]);
+});
+
+test("when the source alone fails too, that failure is the result", async () => {
+  mermaidMock.render.mockRejectedValue(new Error("boom"));
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await mod.renderMermaid(FLOW_WITH_CLASSES, "dark")).toEqual({ ok: false, diagnostics: [{ severity: "error", message: "boom" }] });
+  expect(mermaidMock.render).toHaveBeenCalledTimes(2);
+});
+
+test("a source error is reported at its own line, with no render attempted", async () => {
+  mermaidMock.parse.mockRejectedValue(Object.assign(new Error("bad"), { hash: { loc: { first_line: 2, first_column: 3 } } }));
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await mod.renderMermaid("flowchart TD\n  A:::success -->", "dark")).toEqual({ ok: false, diagnostics: [{ severity: "error", message: "bad", from: { line: 2, column: 3 } }] });
+  expect(mermaidMock.render).not.toHaveBeenCalled();
+});
+
+// ---- built-in classes: edge cases around the render input and the retry ----
+
+const rendered = (): unknown[] => mermaidMock.render.mock.calls.map(([, source]: unknown[]) => source);
+
+test("a block whose own themeVariables set the look is drawn light with the light tones, and reports light", async () => {
+  mermaidMock.parse.mockResolvedValue({ diagramType: "flowchart-v2", config: { themeVariables: { primaryColor: "#fff" } } });
+  mermaidMock.render.mockResolvedValue({ svg: "<svg/>" });
+  expect(await mod.renderMermaid(FLOW_WITH_CLASSES, "dark")).toMatchObject({ ok: true, scheme: "light" });
+  expect(rendered()).toEqual([[FLOW_WITH_CLASSES, ...injectedLines("light")].join("\n")]);
+});
+
+test("front matter and %%{init}%% stay where they are, the added lines follow the whole source, and the source is parsed as written", async () => {
+  const code = "---\ntitle: t\n---\n%%{init: {'flowchart': {'curve': 'basis'}}}%%\nflowchart TD\n  A:::success --> B";
+  mermaidMock.render.mockResolvedValue({ svg: "<svg/>" });
+  await mod.renderMermaid(code, "dark");
+  expect(mermaidMock.parse).toHaveBeenCalledWith(code);
+  expect(rendered()).toEqual([`${code}\n${injectedLines("dark")[0]}`]);
+});
+
+test("a source that ends in a %% comment gets the added lines on their own line, so the comment cannot swallow them", async () => {
+  const code = "flowchart TD\n  A:::success --> B\n  %% the end";
+  mermaidMock.render.mockResolvedValue({ svg: "<svg/>" });
+  await mod.renderMermaid(code, "light");
+  const input = String(rendered()[0]);
+  expect(input.startsWith(`${code}\n`)).toBe(true);
+  expect(input.split("\n").at(-1)).toBe(injectedLines("light")[0]);
+});
+
+test.each(["classDiagram", "classDiagram-v2", "stateDiagram", "flowchart-elk", "graph"])("a %s block gets the built-in classes", async (diagramType) => {
+  mermaidMock.parse.mockResolvedValue({ diagramType, config: {} });
+  mermaidMock.render.mockResolvedValue({ svg: "<svg/>" });
+  await mod.renderMermaid("x success", "dark");
+  expect(rendered()).toEqual([`x success\n${injectedLines("dark")[0]}`]);
+});
+
+test.each(["sequence", "gantt", "pie", "er", "mindmap", "kanban"])("a %s block that mentions a built-in name is rendered as written", async (diagramType) => {
+  mermaidMock.parse.mockResolvedValue({ diagramType, config: {} });
+  mermaidMock.render.mockResolvedValue({ svg: "<svg/>" });
+  await mod.renderMermaid("x success danger", "dark");
+  expect(rendered()).toEqual(["x success danger"]);
+});
+
+test("the retry draws the source alone under a fresh id, and its svg is what the caller gets", async () => {
+  mermaidMock.render.mockRejectedValueOnce(new Error("first")).mockResolvedValueOnce({ svg: "<svg>retry</svg>" });
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const result = await mod.renderMermaid(FLOW_WITH_CLASSES, "light");
+  expect(result).toEqual({ ok: true, svg: "<svg>retry</svg>", ms: expect.any(Number), diagnostics: [], scheme: "light" });
+  const ids = mermaidMock.render.mock.calls.map(([id]: unknown[]) => id);
+  expect(ids).toHaveLength(2);
+  expect(new Set(ids).size).toBe(2);
+});
+
+test("a retried render reports no diagnostics and logs once, with the first failure as the cause", async () => {
+  const first = new Error("first");
+  mermaidMock.render.mockRejectedValueOnce(first).mockResolvedValue({ svg: "<svg/>" });
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const result = await mod.renderMermaid(FLOW_WITH_CLASSES, "dark");
+  expect(result).toMatchObject({ ok: true, diagnostics: [] });
+  expect(log).toHaveBeenCalledTimes(1);
+  expect(log).toHaveBeenCalledWith(expect.any(String), first);
+});
+
+test("when both renders fail, the failure the caller sees is the plain render's, and both are logged", async () => {
+  const withClasses = new Error("with classes");
+  const plain = new Error("plain");
+  mermaidMock.render.mockRejectedValueOnce(withClasses).mockRejectedValueOnce(plain);
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await mod.renderMermaid(FLOW_WITH_CLASSES, "dark")).toEqual({ ok: false, diagnostics: [{ severity: "error", message: "plain" }] });
+  expect(log).toHaveBeenCalledWith(expect.any(String), withClasses);
+  expect(log).toHaveBeenCalledWith(expect.any(String), plain);
+});
+
+test("a failing render with no built-in class in use is not retried", async () => {
+  mermaidMock.render.mockRejectedValue(new Error("boom"));
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  expect((await mod.renderMermaid("flowchart TD\n  A --> B", "dark")).ok).toBe(false);
+  expect(mermaidMock.render).toHaveBeenCalledTimes(1);
+});
+
+test("a retry does not disturb the next render: ids keep counting and the next block gets its own classes", async () => {
+  mermaidMock.render.mockRejectedValueOnce(new Error("first")).mockResolvedValue({ svg: "<svg/>" });
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await mod.renderMermaid(FLOW_WITH_CLASSES, "dark");
+  await mod.renderMermaid(FLOW_WITH_CLASSES, "dark");
+  const calls = mermaidMock.render.mock.calls as [string, string][];
+  expect(calls).toHaveLength(3);
+  expect(calls[2]?.[0]).toBe("diagrampad-2");
+  expect(calls[2]?.[1]).toBe([FLOW_WITH_CLASSES, ...injectedLines("dark")].join("\n"));
+});
+
+test("the retry and the first attempt are drawn under the same scheme", async () => {
+  mermaidMock.parse.mockResolvedValue({ diagramType: "flowchart-v2", config: { theme: "forest" } });
+  mermaidMock.render.mockRejectedValueOnce(new Error("first")).mockResolvedValue({ svg: "<svg/>" });
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await mod.renderMermaid(FLOW_WITH_CLASSES, "dark")).toMatchObject({ ok: true, scheme: "light" });
+  expect(mermaidMock.initialize.mock.calls.at(-1)?.[0]).toEqual(mod.renderConfig("light"));
 });
