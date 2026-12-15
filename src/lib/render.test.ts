@@ -36,7 +36,7 @@ test("initializes mermaid once with the DiagramPad theme, htmlLabels off and str
 
 test("returns the svg and render time on success with unique render ids", async () => {
   mermaidMock.render.mockResolvedValue({ svg: "<svg>ok</svg>" });
-  expect(await mod.renderMermaid("a")).toEqual({ ok: true, svg: "<svg>ok</svg>", ms: expect.any(Number) });
+  expect(await mod.renderMermaid("a")).toEqual({ ok: true, svg: "<svg>ok</svg>", ms: expect.any(Number), diagnostics: [] });
   await mod.renderMermaid("b");
   expect(mermaidMock.render.mock.calls.map((c: unknown[]) => c[0])).toEqual(["diagrampad-1", "diagrampad-2"]);
   expect(mermaidMock.render).toHaveBeenCalledWith("diagrampad-1", "a");
@@ -76,7 +76,7 @@ test("still renders when the diagram font fails to load", async () => {
   stubFonts(load);
   mermaidMock.render.mockResolvedValue({ svg: "<svg/>" });
   try {
-    expect(await mod.renderMermaid("graph TD; A")).toEqual({ ok: true, svg: "<svg/>", ms: expect.any(Number) });
+    expect(await mod.renderMermaid("graph TD; A")).toEqual({ ok: true, svg: "<svg/>", ms: expect.any(Number), diagnostics: [] });
     expect(error).toHaveBeenCalledWith("Failed to load the diagram font", expect.any(Error));
   } finally {
     restoreFonts();
@@ -88,7 +88,7 @@ test("returns the error message and logs on failure", async () => {
   const error = new Error("Parse error on line 1");
   mermaidMock.render.mockRejectedValue(error);
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
-  expect(await mod.renderMermaid("bad")).toEqual({ ok: false, error: { message: "Parse error on line 1" } });
+  expect(await mod.renderMermaid("bad")).toEqual({ ok: false, diagnostics: [{ severity: "error", message: "Parse error on line 1" }] });
   expect(log).toHaveBeenCalledWith("Mermaid render failed", error);
 });
 
@@ -100,7 +100,7 @@ test("reports the parse error position and does not render", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   expect(await mod.renderMermaid("bad")).toEqual({
     ok: false,
-    error: { message: "Expecting 'SQE', got 'SQS'", line: 4, column: 16 },
+    diagnostics: [{ severity: "error", message: "Expecting 'SQE', got 'SQS'", from: { line: 4, column: 16 } }],
   });
   expect(mermaidMock.render).not.toHaveBeenCalled();
 });
@@ -108,7 +108,7 @@ test("reports the parse error position and does not render", async () => {
 test("stringifies non-Error failures", async () => {
   mermaidMock.render.mockRejectedValue("boom");
   vi.spyOn(console, "error").mockImplementation(() => {});
-  expect(await mod.renderMermaid("bad")).toEqual({ ok: false, error: { message: "boom" } });
+  expect(await mod.renderMermaid("bad")).toEqual({ ok: false, diagnostics: [{ severity: "error", message: "boom" }] });
 });
 
 test("returns an error instead of rejecting when initialization fails, and retries it", async () => {
@@ -118,20 +118,20 @@ test("returns an error instead of rejecting when initialization fails, and retri
   });
   mermaidMock.render.mockResolvedValue({ svg: "<svg/>" });
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
-  expect(await mod.renderMermaid("a")).toEqual({ ok: false, error: { message: "init failed" } });
+  expect(await mod.renderMermaid("a")).toEqual({ ok: false, diagnostics: [{ severity: "error", message: "init failed" }] });
   expect(log).toHaveBeenCalledWith("Mermaid render failed", error);
   expect(mermaidMock.render).not.toHaveBeenCalled();
-  expect(await mod.renderMermaid("a")).toEqual({ ok: true, svg: "<svg/>", ms: expect.any(Number) });
+  expect(await mod.renderMermaid("a")).toEqual({ ok: true, svg: "<svg/>", ms: expect.any(Number), diagnostics: [] });
   expect(mermaidMock.initialize).toHaveBeenCalledTimes(2);
 });
 
 test.each([
-  ["Langium error without position", new Error("Parsing failed:  Parse error on line 2, column 7: Expecting ':'"), { message: "Parsing failed:  Parse error on line 2, column 7: Expecting ':'" }],
-  ["hash.line only", Object.assign(new Error("Parse error on line 3:\nx\nExpecting 'A'"), { hash: { line: 2 } }), { message: "Expecting 'A'", line: 3 }],
-  ["empty message", new Error(""), { message: "Rendering failed." }],
-  ["non-object hash", Object.assign(new Error("bad"), { hash: "x" }), { message: "bad" }],
-])("toRenderError handles %s", (_label, error, expected) => {
-  expect(mod.toRenderError(error)).toEqual(expected);
+  ["Langium error without position", new Error("Parsing failed:  Parse error on line 2, column 7: Expecting ':'"), { severity: "error", message: "Parsing failed:  Parse error on line 2, column 7: Expecting ':'" }],
+  ["hash.line only", Object.assign(new Error("Parse error on line 3:\nx\nExpecting 'A'"), { hash: { line: 2 } }), { severity: "error", message: "Expecting 'A'", from: { line: 3 } }],
+  ["empty message", new Error(""), { severity: "error", message: "Rendering failed." }],
+  ["non-object hash", Object.assign(new Error("bad"), { hash: "x" }), { severity: "error", message: "bad" }],
+])("toDiagnostic handles %s", (_label, error, expected) => {
+  expect(mod.toDiagnostic(error)).toEqual(expected);
 });
 
 test.each([
@@ -167,8 +167,16 @@ test("maps the reported error line back to the source when front matter precedes
   vi.spyOn(console, "error").mockImplementation(() => {});
   expect(await mod.renderMermaid("---\ntitle: X\n---\nflowchart TD\n  A --> B[oops")).toEqual({
     ok: false,
-    error: { message: "bad", line: 5, column: 10 },
+    diagnostics: [{ severity: "error", message: "bad", from: { line: 5, column: 10 } }],
   });
+});
+
+test("a line-only parse error maps to the source line and makes up no column", async () => {
+  mermaidMock.parse.mockRejectedValue(Object.assign(new Error("Parse error on line 3:\nx\nExpecting 'A'"), { hash: { line: 2 } }));
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const result = await mod.renderMermaid("flowchart TD\n  %% note\n  A --> B\n  B --> C[oops");
+  expect(result).toEqual({ ok: false, diagnostics: [{ severity: "error", message: "Expecting 'A'", from: { line: 4 } }] });
+  expect(result.diagnostics[0].from).not.toHaveProperty("column");
 });
 
 test("initializes mermaid with Orca's UI font when the frame sets one", async () => {

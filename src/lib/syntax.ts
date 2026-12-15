@@ -1,11 +1,24 @@
 import type { Extension } from "@codemirror/state";
+import { cncSyntax } from "./cncSyntax";
 import { mermaidSyntax } from "./mermaidSyntax";
 import { plantumlSyntax } from "./plantumlSyntax";
 
-/** A render failure; line is 1-based and column 0-based when the grammar reports them. */
-export type RenderError = { message: string; line?: number; column?: number };
+/** A position in a block's source; line is 1-based, column 0-based (UTF-16). No column means the line's first non-blank character. */
+export type SourcePosition = { line: number; column?: number };
 
-export type RenderOutcome = { ok: true; svg: string; ms: number } | { ok: false; error: RenderError };
+/** One problem found while rendering. Without `to`, it runs from `from` to the end of that line; without `from`, its position is unknown. */
+export type Diagnostic = {
+  severity: "error" | "warning";
+  message: string;
+  code?: string;
+  from?: SourcePosition;
+  to?: SourcePosition;
+};
+
+/** Diagnostics are in source order (unpositioned last). A failure carries at least one error; a success carries warnings only. */
+export type RenderOutcome =
+  | { ok: true; svg: string; ms: number; diagnostics: readonly Diagnostic[] }
+  | { ok: false; diagnostics: readonly Diagnostic[] };
 
 /** Everything the app needs from one diagram language (Mermaid, PlantUML, …). */
 export type DiagramSyntax = {
@@ -14,7 +27,7 @@ export type DiagramSyntax = {
   label: string;
   /** Markdown code fence info strings (lowercase) whose blocks are written in this syntax. */
   fences: readonly string[];
-  /** Renders to an SVG string; error lines are already source lines. */
+  /** Renders to an SVG string; diagnostic positions are already source positions. */
   render: (code: string) => Promise<RenderOutcome>;
   /** CodeMirror language and highlighting for this syntax. */
   editor: Extension;
@@ -25,7 +38,7 @@ export type DiagramSyntax = {
 };
 
 /** Every syntax the plugin knows. The file kind or a fence's info string picks one; sources are never sniffed. */
-export const SYNTAXES: readonly DiagramSyntax[] = [mermaidSyntax, plantumlSyntax];
+export const SYNTAXES: readonly DiagramSyntax[] = [mermaidSyntax, plantumlSyntax, cncSyntax];
 
 export function syntaxById(id: string): DiagramSyntax {
   const syntax = SYNTAXES.find((s) => s.id === id);

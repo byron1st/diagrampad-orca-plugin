@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { extractBlocks, type FileKind } from "../doc/blocks";
+import { parseCnc } from "../lib/cnc";
+import { EXAMPLE } from "../lib/cnc/testSupport";
 import { createDevHost, type DevHooks } from "./devHost";
 import { DEBOUNCE_MS, type HostNotice } from "./types";
 
@@ -142,4 +144,16 @@ test("follows the system color scheme", () => {
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+test("opens a cnc sample as one C&C block that parses without diagnostics", () => {
+  const host = createDevHost("cnc");
+  expect(host.readOnly).toBe(false);
+  expect(extractBlocks("cnc", host.initial)).toMatchObject([{ index: 0, syntaxId: "cnc", content: host.initial }]);
+  expect(hooks().getFileText()).toBe(host.initial);
+  expect(parseCnc(host.initial).diagnostics).toEqual([]);
+});
+
+test("the cnc sample is the DSL example, up to surrounding blank lines", () => {
+  expect(createDevHost("cnc").initial.trim()).toBe(EXAMPLE.trim());
 });

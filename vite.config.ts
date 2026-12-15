@@ -105,7 +105,8 @@ export default defineConfig({
       input: {
         mermaid: resolve(root, 'src/entries/mermaid.html'),
         plantuml: resolve(root, 'src/entries/plantuml.html'),
-        markdown: resolve(root, 'src/entries/markdown.html')
+        markdown: resolve(root, 'src/entries/markdown.html'),
+        cnc: resolve(root, 'src/entries/cnc.html')
       },
       // Keep license notices (/*! … */, @license): the bundled Viz.js carries Graphviz (EPL-1.0) and Expat (MIT) object code.
       output: { comments: { legal: true } }

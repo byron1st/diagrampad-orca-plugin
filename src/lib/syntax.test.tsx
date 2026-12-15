@@ -23,22 +23,22 @@ afterEach(() => {
 });
 
 test("every registered syntax has a unique id and fences", () => {
-  expect(SYNTAXES.map((s) => s.id)).toEqual(["mermaid", "plantuml"]);
-  expect(SYNTAXES.flatMap((s) => s.fences)).toEqual(["mermaid", "plantuml", "puml"]);
+  expect(SYNTAXES.map((s) => s.id)).toEqual(["mermaid", "plantuml", "cnc"]);
+  expect(SYNTAXES.flatMap((s) => s.fences)).toEqual(["mermaid", "plantuml", "puml", "cnc"]);
   expect(syntaxById("mermaid")).toBe(mermaidSyntax);
   expect(syntaxForFence("MERMAID")).toBe(mermaidSyntax);
 });
 
-test("renders with the given syntax and passes its error position through", async () => {
+test("renders with the given syntax and passes its diagnostics through", async () => {
   vi.useFakeTimers();
-  vi.mocked(fake.render).mockResolvedValue({ ok: false, error: { message: "Bad fake", line: 2, column: 1 } });
+  vi.mocked(fake.render).mockResolvedValue({ ok: false, diagnostics: [{ severity: "error", message: "Bad fake", from: { line: 2, column: 1 } }] });
   const { result } = renderHook(() => useDiagramRender("graph TD\nbroken", fake));
   await act(async () => {
     await vi.advanceTimersByTimeAsync(RENDER_DEBOUNCE_MS);
   });
   // The given syntax renders even when the source looks like another one.
   expect(fake.render).toHaveBeenCalledWith("graph TD\nbroken");
-  expect(result.current.error).toEqual({ message: "Bad fake", line: 2, column: 1 });
+  expect(result.current.diagnostics).toEqual([{ severity: "error", message: "Bad fake", from: { line: 2, column: 1 } }]);
   expect(result.current.status).toBe("error");
 });
 

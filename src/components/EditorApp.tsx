@@ -70,6 +70,7 @@ export default function EditorApp({ host, kind, settings: initialSettings, typog
   const block = open?.view.block ?? null;
   const syntax = block ? syntaxById(block.syntaxId) : null;
   const render = useDiagramRender(code, syntax ?? syntaxById("mermaid"), open?.view.block.index);
+  const hasError = render.diagnostics.some((d) => d.severity === "error");
   const svg = block ? render.svg : null;
 
   const report: ExportReport = {
@@ -211,7 +212,7 @@ export default function EditorApp({ host, kind, settings: initialSettings, typog
   const ratioKey = layout === "rows" ? "rowsRatio" : "columnsRatio";
   const ratio = settings[ratioKey];
   const paneTabs = single ? (
-    <PaneTabs pane={singlePane} onSelect={(pane: Pane) => update("singlePane", pane)} sourceError={render.error !== null} />
+    <PaneTabs pane={singlePane} onSelect={(pane: Pane) => update("singlePane", pane)} sourceError={hasError} />
   ) : undefined;
 
   return (
@@ -247,7 +248,7 @@ export default function EditorApp({ host, kind, settings: initialSettings, typog
             onChange={onChange}
             status={render.status}
             ms={render.ms}
-            error={render.error}
+            diagnostics={render.diagnostics}
             wordWrap={wordWrap}
             onToggleWordWrap={() => update("wordWrap", !wordWrap)}
             style={{ flexGrow: single ? 1 : ratio }}
@@ -256,7 +257,7 @@ export default function EditorApp({ host, kind, settings: initialSettings, typog
           />
           <Preview
             svg={svg}
-            hasError={render.error !== null}
+            hasError={hasError}
             loading={render.status === "rendering"}
             fitKey={fitKey}
             style={{ flexGrow: single ? 1 : 1 - ratio }}

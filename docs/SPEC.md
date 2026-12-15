@@ -1,13 +1,13 @@
 # DiagramPad for Orca
 
-DiagramPad의 Mermaid·PlantUML 편집 경험(코드 에디터 + 실시간 preview, 렌더 오류 표시, SVG/PNG 내보내기)을 Orca의 custom editor 플러그인으로 옮긴 것이다. 다이어그램의 원본은 Orca가 연 파일이며, 저장과 dirty 상태는 Orca에 맡긴다. 외부 변경(에이전트, git)과의 충돌은 Orca 기본 동작(머지 없음)을 따른다. `.md` 파일 안의 다이어그램 펜스는 블록 단위로 뽑아서 편집한다(mermaid-studio-orca 방식). 캔버스 편집과 수동 레이아웃은 범위 밖이고, 추후 C&C 뷰는 문법 어댑터 하나로 추가할 수 있어야 한다.
+DiagramPad의 Mermaid·PlantUML·C&C 편집 경험(코드 에디터 + 실시간 preview, 렌더 오류 표시, SVG/PNG 내보내기)을 Orca의 custom editor 플러그인으로 옮긴 것이다. 다이어그램의 원본은 Orca가 연 파일이며, 저장과 dirty 상태는 Orca에 맡긴다. 외부 변경(에이전트, git)과의 충돌은 Orca 기본 동작(머지 없음)을 따른다. `.md` 파일 안의 다이어그램 펜스는 블록 단위로 뽑아서 편집한다(mermaid-studio-orca 방식). C&C(Component-and-Connector) 뷰는 텍스트 DSL(`docs/DSL.md`)로 쓰고 `.cnc` 파일이나 md의 `cnc` 펜스로 연다. 캔버스 편집과 수동 레이아웃은 범위 밖이고, 새 문법은 문법 어댑터 하나로 추가할 수 있어야 한다.
 
 ## Tech Stack
 
 - Language: TypeScript (strict), Node.js 26, pnpm 12.17.0 (`packageManager`로 고정)
 - Framework: React 19 + Vite 8 (multi-entry 빌드, 결과물 `editor/`를 커밋)
 - Editor: CodeMirror 6 (`@uiw/react-codemirror`)
-- Diagram rendering: `mermaid` `12.2.0`(정확히 고정), `@plantuml/core` `1.2026.10`(정확히 고정, TeaVM 빌드, lazy-load)
+- Diagram rendering: `mermaid` `12.2.0`(정확히 고정), `@plantuml/core` `1.2026.10`(정확히 고정, TeaVM 빌드, lazy-load), `elkjs` `0.12.2`(정확히 고정, C&C 레이아웃, lazy-load)
 - Zoom/pan: `react-zoom-pan-pinch` `4.2.0`
 - Plugin platform: Orca plugin manifest format 2, `pluginApi: 1`, `execution: "sandboxed-ui"`, `engines.orca`는 사용하는 manifest 필드·host API의 "Since" 중 최댓값으로 맞춘다(`>=1.4.248`, `frame: "isolated"` 기준. host API 1.6의 `editor.readTypography`는 `host.has()`로 확인하고, 없으면 기본 코드 글꼴로 대체한다)
 - License: MIT (레포 루트 `LICENSE`, manifest `license: "MIT"`). 지금은 private이고, 적당한 시점에 public으로 바꾼다.
@@ -27,8 +27,8 @@ DiagramPad의 Mermaid·PlantUML 편집 경험(코드 에디터 + 실시간 previ
                                  │  ├─ 테마(light/dark), --orca-* 변수 주입   │
  ┌──────────────┐  파일 쓰기       │  ├─ 저장 다이얼로그(files.saveAs)          │
  │ 에이전트 / git │ ──────────────▶ │  └─ isolated frame                        │
- └──────────────┘ (.mmd/.puml/.md)│      └─ DiagramPad custom editor (이 플러그인)│
-                                 └──────────────────────────────────────────┘
+ └──────────────┘                 │      └─ DiagramPad custom editor (이 플러그인)│
+ (.mmd/.puml/.cnc/.md)           └──────────────────────────────────────────┘
 ```
 
 - 외부 네트워크 호출은 없다. 프레임은 세션 단위로 네트워크가 막혀 있고, 플러그인도 시도하지 않는다.
@@ -39,18 +39,19 @@ DiagramPad의 Mermaid·PlantUML 편집 경험(코드 에디터 + 실시간 previ
 
 - 배포 단위: Git 레포 하나 = 플러그인 하나. 레포 루트에 `orca-plugin.json`이 있고, 설치는 `orca plugin install byron1st/diagrampad-orca-plugin`, 개발은 `orca plugin dev load <repo>`로 한다. 설치 시 빌드 단계가 없으므로 `editor/` 빌드 결과물을 커밋한다.
 - 실행 위치: Orca 데스크톱 앱의 isolated frame(`frame: "isolated"`). 브라우저 클라이언트나 isolated frame을 끈 데스크톱에서는 Orca가 Source로 연다. 프레임은 opaque origin, CSP `default-src 'self'`, 네트워크 차단, `navigator.clipboard` 거부, 다운로드 취소 환경이다. 워커(`worker-src 'self' blob:`)와 `wasm-unsafe-eval`은 허용된다.
-- Custom editor 3개(manifest `contributes.customEditors`):
+- Custom editor 4개(manifest `contributes.customEditors`):
 
   | id | 확장자 | priority | entry | 문법 결정 |
   |---|---|---|---|---|
   | `mermaid` | `.mmd`, `.mermaid` | `default` | `editor/mermaid.html` | 확장자로 Mermaid 고정 |
   | `plantuml` | `.puml`, `.plantuml`, `.pu`, `.iuml`, `.wsd` | `default` | `editor/plantuml.html` | 확장자로 PlantUML 고정 |
+  | `cnc` | `.cnc` | `default` | `editor/cnc.html` | 확장자로 C&C 고정 |
   | `markdown` | `.md` | `option` | `editor/markdown.html` | 블록의 펜스 info string |
 
   모두 `contentKind: "text"`, `frame: "isolated"`. `newFiles`는 등록하지 않는다. 플러그인 식별자는 `id: "diagrampad"`, `name: "DiagramPad"`(설치 키 `byron1st.diagrampad`)이고, 아이콘은 DiagramPad 전용 정사각 PNG(`icon.png`, 192×192)다. 원본은 `icon.svg`이고 `rsvg-convert -w 192 -h 192 icon.svg -o icon.png`로 다시 만든다. Orca 규격(PNG/WEBP, 128px 이상, 256KB 이하)을 따른다. mermaid-studio와 같은 확장자를 함께 `default`로 잡으면 먼저 설치한 쪽이 이기므로, mermaid-studio는 쓰지 않는 것을 전제로 한다.
 - 문서 동기화: `window.orca.document.session<string>({ debounceMs: 250 })` 하나로 파일 전체 텍스트를 다룬다. `merge`는 넘기지 않는다(Orca 기본 동작, FR-3). `orca.on('editor.flush')`에서 `session.flush()`를 부른다. 저장 시점(수동 저장, autosave)은 Orca 설정을 따른다. 플러그인은 저장 버튼, 저장 단축키, unsaved 표시를 두지 않는다.
 - undo: Orca는 custom editor의 undo 기록을 갖지 않는다. `⌘Z`는 프레임으로 오고 CodeMirror가 처리한다. undo 기록은 현재 블록 단위이며, 블록을 바꾸거나 외부 변경을 받아들이면 초기화된다.
-- 렌더링: 프레임의 메인 스레드에서 한다. 입력 후 200ms debounce, 단조 증가 render id로 늦게 도착한 결과를 버린다(`useDiagramRender`). PlantUML 엔진(엔진, Viz.js, `themes.js`, `openiconic.js`)은 처음 PlantUML 블록을 렌더할 때 동적 `import()`로 불러온다. 파일은 플러그인 origin(`'self'`)에서 서빙된다.
+- 렌더링: 프레임의 메인 스레드에서 한다. 입력 후 200ms debounce, 단조 증가 render id로 늦게 도착한 결과를 버린다(`useDiagramRender`). PlantUML 엔진(엔진, Viz.js, `themes.js`, `openiconic.js`)은 처음 PlantUML 블록을 렌더할 때, ELK(`elkjs`)는 처음 C&C 블록을 렌더할 때 동적 `import()`로 불러온다. 둘 다 메인 스레드에서 돌고, 파일은 플러그인 origin(`'self'`)에서 서빙된다. C&C의 글자 폭은 canvas 2D로 재서 레이아웃에 넘긴다.
 - 테마: Orca가 프레임에 주입하는 `--orca-*` 변수와 `<html>`의 `light`/`dark` 클래스를 그대로 쓴다. 테마가 바뀌어도 프레임은 다시 로드되지 않고 변수가 그 자리에서 갱신되므로, CSS가 변수를 참조하기만 하면 자동으로 전환된다. CodeMirror처럼 JS로 색을 정하는 부분만 `orca.on('theme')`를 구독한다.
 - 설정: `contributes.settings`에 선언하고 `settings:own` capability로 읽고 쓴다. Orca 설정 화면에서도 바꿀 수 있다. 플러그인이 요청하는 capability는 이것 하나다.
 - 저장소 상태: 프레임 storage(`localStorage` 등)는 쓰지 않는다.
@@ -59,7 +60,7 @@ DiagramPad의 Mermaid·PlantUML 편집 경험(코드 에디터 + 실시간 previ
 
 ```
 orca-plugin.json            # manifest (custom editors, settings, capabilities)
-editor/                     # 빌드 결과물 (커밋). mermaid.html, plantuml.html, markdown.html, assets/
+editor/                     # 빌드 결과물 (커밋). mermaid.html, plantuml.html, markdown.html, cnc.html, assets/
 docs/
   SPEC.md                   # 이 문서
   VENDORED.md               # 다른 레포에서 복사한 파일의 출처·원본 커밋·의도된 차이
@@ -70,6 +71,7 @@ src/
     mermaid.tsx             # FileKind = "mermaid"로 EditorApp 시작
     plantuml.tsx            # FileKind = "plantuml"
     markdown.tsx            # FileKind = "markdown"
+    cnc.tsx                 # FileKind = "cnc"
   host/                     # Orca API를 만지는 유일한 계층
     types.ts                # EditorHost 인터페이스 (initial, readOnly, change, flush, onReplace, saveAs, settings, typography, colorScheme)
     orcaHost.ts             # document.session(merge 없음)·editor.flush, settings, files.saveAs, editor.readTypography, theme 이벤트 래핑
@@ -84,6 +86,8 @@ src/
     syntax.ts               # DiagramSyntax 인터페이스와 SYNTAXES 레지스트리, syntaxById
     mermaidSyntax.ts, render.ts, diagramTheme.ts, diagramType.ts, mermaidHighlight.ts
     plantumlSyntax.ts, plantumlEngine.ts, plantumlRender.ts, plantumlType.ts, plantumlHighlight.ts
+    cncSyntax.ts, cncHighlight.ts
+    cnc/                    # C&C DSL: 렉서·파서·모델 빌드(parse.ts), ELK 레이아웃과 SVG 렌더(render/renderCnc.ts)
     sanitizeSvg.ts, diagramFont.ts, useDiagramRender.ts, useToasts.ts
     export.ts               # SVG→PNG(canvas), 기본 파일명 (클립보드·다운로드·글꼴 임베드 코드 제거)
     exportActions.ts        # 내보내기 동작 → host.saveAs
@@ -103,7 +107,7 @@ src/
 
 의존 방향: `components → lib, doc, host(types만)`, `doc → lib/syntax`, `lib`은 `host`를 모른다. Orca API(`window.orca`)를 직접 부르는 곳은 `host/orcaHost.ts`뿐이다.
 
-새 문법(예: C&C)은 `lib/`에 `DiagramSyntax` 어댑터 하나를 추가하고, `SYNTAXES`에 등록하고, 필요하면 manifest에 확장자 editor 하나와 `src/entries/` 진입점 하나를 추가하는 것으로 끝나야 한다.
+새 문법(C&C가 이렇게 들어왔다)은 `lib/`에 `DiagramSyntax` 어댑터 하나를 추가하고, `SYNTAXES`에 등록하고, 필요하면 manifest에 확장자 editor 하나와 `src/entries/` 진입점 하나를 추가하는 것으로 끝나야 한다.
 
 ## Conventions
 
@@ -130,13 +134,14 @@ src/
 
 파일을 열면 파일 종류에 맞게 다이어그램 블록을 뽑아서, 첫 블록을 에디터와 preview로 연다.
 
-- Input: Orca가 넘긴 파일 텍스트, 그 파일이 열린 editor id(`mermaid` / `plantuml` / `markdown`)
+- Input: Orca가 넘긴 파일 텍스트, 그 파일이 열린 editor id(`mermaid` / `plantuml` / `cnc` / `markdown`)
 - Output: `DiagramBlock[]`과 현재 블록
 - Business rules:
   - `.mmd`/`.mermaid`: 파일 전체가 블록 하나이고 문법은 Mermaid다. 내용으로 문법을 추측하지 않는다(빈 파일도 Mermaid 에디터로 연다).
+  - `.cnc`: 파일 전체가 블록 하나이고 문법은 C&C다(빈 파일도 C&C 에디터로 연다, 빈 상태 화면 없음). 편집은 파일의 줄바꿈(LF/CRLF)을 유지하고, 블록 계산은 `.mmd`와 같은 경로를 쓴다.
   - `.puml` 계열: `@start<kind>` 줄부터 짝이 맞는 `@end<kind>` 줄까지를 블록 하나로 본다. 블록 밖의 텍스트(주석, 빈 줄)는 보존하고 편집 대상에서 뺀다. `@start…` 줄이 하나도 없으면 FR-6의 빈 상태를 보인다. 닫히지 않은 마지막 블록은 파일 끝까지를 블록으로 본다.
-  - `.md`: CommonMark 펜스(백틱·틸드, 인용문·리스트 prefix, CRLF)에서 info string의 첫 단어가 `mermaid`, `plantuml`, `puml`인 것만 블록이다. 대소문자는 무시한다. 펜스 밖에 쓴 `@startuml … @enduml`은 인식하지 않는다. 닫히지 않은 펜스는 무시한다.
-  - md 블록의 문법은 info string으로 정한다(`mermaid` → Mermaid, `plantuml`/`puml` → PlantUML).
+  - `.md`: CommonMark 펜스(백틱·틸드, 인용문·리스트 prefix, CRLF)에서 info string의 첫 단어가 `mermaid`, `plantuml`, `puml`, `cnc`인 것만 블록이다. 대소문자는 무시한다. 펜스 밖에 쓴 `@startuml … @enduml`은 인식하지 않는다. 닫히지 않은 펜스는 무시한다.
+  - md 블록의 문법은 info string으로 정한다(`mermaid` → Mermaid, `plantuml`/`puml` → PlantUML, `cnc` → C&C).
   - 블록마다 `hash`(내용 SHA-256)와 `startLine`(파일 기준 1-based)을 계산한다.
   - 처음 열 때는 첫 번째 블록을 연다. 마지막으로 보던 블록을 파일별로 기억하지 않는다(파일 경로를 알 수 없음).
 - Edge cases:
@@ -151,7 +156,7 @@ src/
 - Output: 에디터와 preview가 선택한 블록으로 바뀜
 - Business rules:
   - 블록이 1개면 선택기를 숨긴다.
-  - 항목 표시: `{순번} / {전체} · {유형 이름} · L{startLine}` (예: `2 / 5 · sequence · L42`). 유형 이름은 해당 문법의 `typeName`이고, 모르면 문법 이름(`Mermaid`, `PlantUML`)을 쓴다.
+  - 항목 표시: `{순번} / {전체} · {유형 이름} · L{startLine}` (예: `2 / 5 · sequence · L42`). 유형 이름은 해당 문법의 `typeName`이고, 모르면 문법 이름(`Mermaid`, `PlantUML`, `C&C`)을 쓴다. C&C의 유형 이름은 항상 `cnc`다.
   - 블록을 바꾸면 preview는 "맞춤" 상태로 시작한다(FR-4).
   - 블록 추가·삭제·순서 변경 기능은 없다(Source나 에이전트로 한다).
 - Edge cases:
@@ -184,6 +189,8 @@ src/
 - Output: 흰 paper 위의 SVG, 오류 배너
 - Business rules:
   - 렌더 규칙은 DiagramPad FR-1을 따른다. 200ms debounce, 문법 오류 시 마지막 성공 렌더를 흐리게(opacity .4, grayscale) 유지하고 "Showing last valid render" pill을 표시한다. 오류 줄 정보가 있으면 해당 줄 배경, gutter 점, wavy underline, "Go to line"을 보인다. 오류 줄 번호는 블록 기준이다(에디터가 블록만 보여주므로).
+  - 진단은 목록이다. 한 번의 렌더가 오류와 경고를 여러 개 돌려줄 수 있고(`RenderOutcome.diagnostics`), 에디터는 그 전부를 표시한다(오류는 줄 배경·gutter·밑줄, 경고는 밑줄만). 오류 배너는 첫 오류의 메시지와 코드(C&C는 `E_*`)를 보이고 오류가 더 있으면 "+N more"를 붙인다. 상태줄은 `N errors`/`N warnings`를 보이며, 렌더가 성공해도 경고가 있으면 "Rendered in N ms"와 함께 `N warnings`를 보인다.
+  - C&C 렌더 규칙: 오류가 하나라도 있으면 모델을 만들지 않고 마지막 성공 렌더를 흐리게 남긴다. 경고만 있으면 정상 렌더와 함께 경고 수를 보인다. 진단 메시지는 영어이고 코드(`E_*`/`W_*`)는 `docs/DSL.md` 8장을 따른다. `desc`, `caption`, prop 값은 SVG `<title>` 툴팁으로만 보인다(인스펙터와 범례는 없다). 표기법은 current(박스, pill, 경계 밖의 ■ 포트와 ○ 롤) 하나다.
   - PlantUML 렌더 규칙(한 번에 하나, 최신 소스만, 20초 timeout, stdlib·include·emoji 미지원 안내)은 DiagramPad와 같다.
   - 다이어그램은 테마와 상관없이 흰 paper 카드 위에 DiagramPad 라이트 테마로 그린다. paper 바깥의 preview 배경과 테두리는 Orca 변수를 따른다.
   - 줌: modifier 없는 휠과 트랙패드 핀치로 포인터 위치 기준 확대/축소한다. 범위 25–400%, 휠 한 번당 변화량은 DiagramPad `wheelZoom`과 같다.
@@ -204,7 +211,7 @@ src/
 - Business rules:
   - SVG: 마지막 성공 렌더 SVG를 그대로 저장한다. 글꼴은 임베드하지 않고 이름(Orca UI 글꼴 목록)만 남는다. `mimeType: image/svg+xml`.
   - PNG: 위 SVG를 canvas로 그린 2x PNG이고, 배경은 흰색으로 고정한다. 투명 배경 옵션은 없다. PNG data는 `data:` URL로 만들어 canvas taint를 피한다.
-  - 기본 파일명(다이얼로그 제안값): 블록이 하나면 `{유형}.{svg|png}`, 여러 개면 `{유형}-{순번}.{svg|png}`. 유형을 모르면 `diagram`이다(예: `flowchart.svg`, `sequence-2.png`). 최종 이름은 사용자가 다이얼로그에서 정한다.
+  - 기본 파일명(다이얼로그 제안값): 블록이 하나면 `{유형}.{svg|png}`, 여러 개면 `{유형}-{순번}.{svg|png}`. 유형을 모르면 `diagram`이다(예: `flowchart.svg`, `sequence-2.png`, `cnc.svg`). 최종 이름은 사용자가 다이얼로그에서 정한다.
   - SVG는 한 단계다. "SVG file" 클릭 핸들러 안에서 동기로 SVG 문자열을 만들고 바로 `saveAs`를 부른다.
   - PNG는 두 단계다. `saveAs`는 사용자 제스처 안에서만 동작하는데, SVG→PNG 변환은 비동기라 제스처가 만료될 수 있기 때문이다.
     1. "PNG image…"를 누르면 메뉴를 닫고 변환을 시작한다. 툴바에 "Preparing PNG…" 진행 표시가 뜬다.
@@ -226,9 +233,9 @@ src/
 - Input: 블록 0개, `readOnly`
 - Output: 안내 화면 또는 표시
 - Business rules:
-  - md에 대상 펜스가 없으면: "이 파일에는 mermaid / plantuml 코드 블록이 없어. Source 보기에서 ```` ```mermaid ```` 또는 ```` ```plantuml ```` 블록을 추가해." 안내를 띄운다. 블록을 만드는 버튼은 두지 않는다.
+  - md에 대상 펜스가 없으면: "이 파일에는 mermaid / plantuml / cnc 코드 블록이 없어. Source 보기에서 ```` ```mermaid ````, ```` ```plantuml ````(```` ```puml ````) 또는 ```` ```cnc ```` 블록을 추가해." 안내를 띄운다. 화면 문구는 영어이고 SYNTAXES의 fence 목록에서 만든다. 블록을 만드는 버튼은 두지 않는다.
   - `.puml`에 `@start…`가 없으면: "`@startuml` 블록이 없어" 안내를 띄운다.
-  - `.mmd`는 빈 파일이어도 빈 상태 화면 없이 에디터를 연다(블록 하나).
+  - `.mmd`와 `.cnc`는 빈 파일이어도 빈 상태 화면 없이 에디터를 연다(블록 하나).
   - 외부 변경으로 블록이 생기면 자동으로 첫 블록을 연다.
 - Edge cases: 없음.
 
@@ -267,7 +274,7 @@ src/
   - 크롬(툴바, 메뉴, 팝오버, 토스트, 오류 배너, PngSaveBar, split handle, preview 배경)의 색과 radius는 `--orca-*` 변수만 쓴다. UI 글꼴은 `--orca-font-sans`다.
   - 코드 에디터의 글꼴은 Orca 파일 에디터 설정을 따른다. `editor.readTypography`의 `cssFontFamily`, `fontSize`, `fontWeight`, `lineHeight`, `fontLigatures`를 CodeMirror에 적용하고, `editor.typography.changed`가 오면 바로 다시 적용한다(Orca 에디터 줌 포함). 읽기에 실패하면 `--orca-font-mono`와 Workbench 기본 크기로 대체한다. word wrap은 Orca 값이 아니라 플러그인 설정(FR-7)을 따른다.
   - CodeMirror 테마(배경, 선택, 커서, gutter, active line)는 `--orca-*` 변수를 참조하는 CSS로 만들어서 테마 전환 시 다시 만들 필요가 없게 한다.
-  - 문법 하이라이트 색은 Orca가 주지 않으므로 Workbench 값을 쓴다. 1차 구현은 라이트 세트만 넣고, 다크 모드에서도 임시로 같은 값을 쓴다. 다크 세트는 사용자가 Workbench에서 정의해 오면 `html.dark` 범위로 추가한다. 하이라이트 색은 CSS 변수(`--dp-hl-*`)로만 참조해서, 다크 세트를 추가할 때 CSS만 바꾸면 되게 한다.
+  - 문법 하이라이트 색은 Orca가 주지 않으므로 Workbench 값을 쓴다. 라이트 세트는 `:root`, 다크 세트는 `html.dark` 범위에 둔다. 다크 세트는 라이트 세트와 같은 색상(hue)을 밝게 한 값이고, Orca 다크 배경에서 대비 4.5:1 이상이다. 하이라이트 색은 CSS 변수(`--dp-hl-*`)로만 참조한다.
   - 다이어그램 paper와 다이어그램 자체는 테마와 무관하게 라이트로 고정한다(FR-4).
   - 다이어그램 안의 글꼴은 Orca UI 글꼴(`--orca-font-sans`)을 따른다. 렌더러가 처음 시작할 때 읽어 Mermaid `fontFamily`와 PlantUML `defaultFontName`에 넣고, 변수가 없으면 `ui-sans-serif, system-ui, sans-serif`를 쓴다. 글꼴 파일은 번들하지 않는다.
 - Edge cases:
@@ -290,12 +297,12 @@ src/
 
 ## Quality Attributes
 
-- Performance: 노드 50개 이하 Mermaid는 입력 후(200ms debounce 포함) 1초 안에 preview가 갱신된다. PlantUML 첫 렌더는 엔진 로드를 포함해 3초 안, 이후는 1초 안이다. 블록 추출과 블록 치환은 1MB md에서 50ms 이하다.
-- 설치 용량: Orca 한도(파일 2000개, 전체 50 MiB, 스크립트 하나 16 MiB, `.ts/.tsx` 하나 1 MiB) 안이다. `scripts/check-plugin-size.mjs`를 `postbuild`로 돌린다. 예상치는 Mermaid 약 6.5 MB + PlantUML 약 8.4 MB다.
+- Performance: 노드 50개 이하 Mermaid는 입력 후(200ms debounce 포함) 1초 안에 preview가 갱신된다. PlantUML 첫 렌더는 엔진 로드를 포함해 3초 안, 이후는 1초 안이다. C&C도 `.cnc`를 DSL 예시(`docs/DSL.md` 2장)로 열면 ELK 로드를 포함해 3초 안에 첫 preview가 보이고, 이후 편집은 상태줄 `Rendered in N ms`의 N이 1000 이하다. 블록 추출과 블록 치환은 1MB md에서 50ms 이하다.
+- 설치 용량: Orca 한도(파일 2000개, 전체 50 MiB, 스크립트 하나 16 MiB, `.ts/.tsx` 하나 1 MiB) 안이다. `scripts/check-plugin-size.mjs`를 `postbuild`로 돌린다. 예상치는 Mermaid 약 6.5 MB + PlantUML 약 8.4 MB + ELK 약 1.5 MB다.
 - Scalability: 해당 없음(단일 사용자).
 - Availability: 해당 없음. 네트워크와 무관하게 동작한다.
 - Observability: `console.error`만 쓰고, `orca plugin logs byron1st.diagrampad`로 본다.
-- Security: capability는 `settings:own`만 요청한다. 네트워크 요청은 0건이다. Mermaid는 `securityLevel: 'strict'`, PlantUML 출력은 `sanitizeSvg`(allowlist)를 통과한다. PlantUML 엔진은 번들 파일 외에는 아무것도 불러오지 않는다.
+- Security: capability는 `settings:own`만 요청한다. 네트워크 요청은 0건이다. Mermaid는 `securityLevel: 'strict'`, PlantUML과 C&C 출력은 `sanitizeSvg`(allowlist)를 통과한다. PlantUML 엔진은 번들 파일 외에는 아무것도 불러오지 않는다.
 - Testability:
   - 단위/컴포넌트(Vitest + Testing Library): `doc/`(펜스·puml 블록 추출, 치환, locate), `host/orcaHost.ts`(`mockEditorHost`로 session·readOnly·onReplace·flush·conflict 토스트), `lib/`, 컴포넌트.
   - E2E(Playwright, Chromium): `devHost`로 띄운 vite dev server를 대상으로 편집→preview, 오류 표시, PlantUML lazy-load, 블록 선택, 외부 변경 반영, 줌/팬, SVG 내보내기와 PNG 2단계 내보내기(devHost의 saveAs 기록)를 검증한다. 모든 E2E는 localhost 밖 요청이 0건이어야 한다.
@@ -318,14 +325,14 @@ src/
 ## Dependencies
 
 - Orca plugin platform: manifest format 2, host API 1(`document.session`, `on('editor.flush')`, `files.saveAs`, `settings.get/set`, `editor.readTypography`, `events.subscribe('editor.typography.changed')`, `on('theme')`), 프레임 CSS 변수, `orca` CLI(`plugin dev load`, `plugin logs`, `plugin validate`, `plugin shot`), 타입 패키지 `orca`, `orca/testing`
-- 런타임: `react`, `react-dom`, `mermaid` `12.2.0`, `@plantuml/core` `1.2026.10`(MIT flavor, `viz-global.js`는 Viz.js MIT + Graphviz EPL-1.0 object code), `@uiw/react-codemirror` + CodeMirror 6 패키지(`@codemirror/search` 포함), `@lezer/highlight`, `react-zoom-pan-pinch` `4.2.0`
+- 런타임: `react`, `react-dom`, `mermaid` `12.2.0`, `@plantuml/core` `1.2026.10`(MIT flavor, `viz-global.js`는 Viz.js MIT + Graphviz EPL-1.0 object code), `elkjs` `0.12.2`(C&C 레이아웃. 라이선스는 EPL-2.0 OR GPL-3.0이고 EPL-2.0으로 쓴다. 빌드가 만드는 `THIRD_PARTY_NOTICES.md`의 "Licenses that need attention"에 오르며 라이선스 전문이 함께 실린다. Mermaid가 번들하는 0.9.3과는 별개다), `@uiw/react-codemirror` + CodeMirror 6 패키지(`@codemirror/search` 포함), `@lezer/highlight`, `react-zoom-pan-pinch` `4.2.0`
 - 개발: `vite`, `@vitejs/plugin-react`, `typescript`, `vitest`, `@testing-library/react`, `@testing-library/user-event`, `jsdom`, `@playwright/test`, `eslint` + `typescript-eslint`
 - 복사한 코드: `dungnt95/mermaid-studio-orca`(MIT). 상세 목록은 `docs/VENDORED.md`
 - 라이선스 처리: 빌드 시 `THIRD_PARTY_NOTICES.md` 생성(mermaid-studio의 vite 플러그인), `build.rolldownOptions.output.comments.legal` 유지
 
 ## Open Questions
 
-- 다크 모드 문법 하이라이트 색: 사용자가 Workbench에서 정의해 온다. 그 전까지는 라이트 세트를 다크에서도 쓴다(FR-8).
+- 없음
 
 ## Decision Log
 
@@ -340,3 +347,10 @@ src/
 - 2026-12-11: conflict 토스트는 `flush()`의 `conflict` 거부와 "미확인 편집 중 `onReplace`" 두 경로로 판별한다. 편집이 실제로 반영된 경우에도 드물게 토스트가 뜰 수 있음을 받아들인다.
 - 2026-12-11: `engines.orca`는 `>=1.4.248`을 유지한다. host API 1.6을 처음 실은 앱 버전을 확인할 수 없어서, `editor.readTypography`는 `host.has()`로 확인해 쓴다.
 - 2026-12-11: 다이어그램 글꼴을 Pretendard 고정에서 Orca UI 글꼴(`--orca-font-sans`)로 바꾸고 `pretendard` 의존성과 내보내기 글꼴 임베드를 뺀다. 번들 크기와 Orca 글꼴 크기 제한 문제를 없애는 대신, 내보낸 SVG는 여는 기기의 글꼴로 그려진다.
+- 2026-12-14: C&C 뷰를 추가한다(`.cnc` 확장자와 md `cnc` 펜스, 문법은 `docs/DSL.md`). 표기법은 current 하나만 구현하고 schematic은 나중에 렌더러 스위치와 설정으로 붙인다.
+- 2026-12-14: `elkjs` `0.12.2`(EPL-2.0 OR GPL-3.0)를 추가한다. 처음 C&C 블록을 렌더할 때 lazy-load하고 메인 스레드에서 돌린다(워커 없음).
+- 2026-12-14: 렌더 결과의 진단을 목록으로 넓힌다. 에디터는 오류와 경고를 모두 표시하고, 배너는 첫 오류와 코드, 오류가 더 있으면 "+N more"를 보이며, 상태줄은 성공 렌더에도 경고 수를 보인다.
+- 2026-12-14: C&C의 `desc`, `caption`, prop 값은 SVG `<title>` 툴팁으로만 보이고, 인스펙터와 범례는 만들지 않는다.
+- 2026-12-14: C&C 진단 메시지는 영어로 쓰고 코드(`E_*`/`W_*`)는 `docs/DSL.md`를 그대로 따른다.
+- 2026-12-15: 다크 모드 문법 하이라이트 색은 라이트 세트와 같은 색상(hue)의 밝은 값으로 정한다(comment는 회색 #9a9aa4). Orca 다크 배경 대비는 모두 4.5:1 이상이다. 사용자가 Workbench 세트를 기다리지 않고 바로 고치기를 원했다.
+- 2026-12-15: 경고 글자(상태바 경고 수, PNG stale 안내)는 `--dp-warning-ink`를 쓴다. 라이트는 Workbench `warning-ink`(#92400e, 흰 배경 7.1:1), 다크는 #d97706(6.2:1)이다. 검색 일치 강조와 물결 밑줄은 계속 `--dp-warning`(#d97706)을 쓴다.

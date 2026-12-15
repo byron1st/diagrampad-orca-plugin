@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { DiagramSyntax, RenderError } from "./syntax";
+import type { Diagnostic, DiagramSyntax } from "./syntax";
 
 export const RENDER_DEBOUNCE_MS = 200;
 
@@ -8,11 +8,14 @@ export type RenderStatus = "idle" | "rendering" | "rendered" | "error";
 export type RenderState = {
   /** Last successfully rendered SVG; kept while the current code has errors. */
   svg: string | null;
-  error: RenderError | null;
+  /** Diagnostics of the last render: errors and warnings after a failure, warnings after a success. Kept while the next render is pending. */
+  diagnostics: readonly Diagnostic[];
   status: RenderStatus;
   /** Duration of the last successful render. */
   ms: number | null;
 };
+
+const NONE: readonly Diagnostic[] = [];
 
 type Stored = RenderState & { code: string; syntax: DiagramSyntax | null; resetKey: unknown };
 
@@ -21,14 +24,14 @@ type Stored = RenderState & { code: string; syntax: DiagramSyntax | null; resetK
  * `resetKey` (another diagram opened) drops the previous SVG so the first render shows a placeholder.
  */
 export function useDiagramRender(code: string, syntax: DiagramSyntax, resetKey?: unknown): RenderState {
-  const [state, setState] = useState<Stored>({ svg: null, error: null, status: "idle", ms: null, code: "", syntax: null, resetKey });
+  const [state, setState] = useState<Stored>({ svg: null, diagnostics: NONE, status: "idle", ms: null, code: "", syntax: null, resetKey });
   const latest = useRef(0);
 
   useEffect(() => {
     const id = ++latest.current;
     const timer = setTimeout(() => {
       if (code.trim() === "") {
-        setState({ svg: null, error: null, status: "idle", ms: null, code, syntax, resetKey });
+        setState({ svg: null, diagnostics: NONE, status: "idle", ms: null, code, syntax, resetKey });
         return;
       }
       void syntax.render(code).then((result) => {
@@ -36,8 +39,8 @@ export function useDiagramRender(code: string, syntax: DiagramSyntax, resetKey?:
         setState((prev) => {
           const keep = prev.resetKey === resetKey ? prev : { ...prev, svg: null, ms: null };
           return result.ok
-            ? { svg: result.svg, error: null, status: "rendered", ms: result.ms, code, syntax, resetKey }
-            : { ...keep, error: result.error, status: "error", code, syntax, resetKey };
+            ? { svg: result.svg, diagnostics: result.diagnostics, status: "rendered", ms: result.ms, code, syntax, resetKey }
+            : { ...keep, diagnostics: result.diagnostics, status: "error", code, syntax, resetKey };
         });
       });
     }, RENDER_DEBOUNCE_MS);
@@ -49,7 +52,7 @@ export function useDiagramRender(code: string, syntax: DiagramSyntax, resetKey?:
   const pending = state.code !== code || state.syntax !== syntax;
   return {
     svg: reset ? null : state.svg,
-    error: reset ? null : state.error,
+    diagnostics: reset ? NONE : state.diagnostics,
     status: pending || reset ? (code.trim() === "" ? "idle" : "rendering") : state.status,
     ms: reset ? null : state.ms,
   };

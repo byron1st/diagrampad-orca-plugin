@@ -3,7 +3,7 @@ import { diagramFontFamily, loadDiagramFont } from "./diagramFont";
 import { themeVariables as colors } from "./diagramTheme";
 import { commentTracker, sourceLines, startLine } from "./plantumlType";
 import { sanitizeSvg } from "./sanitizeSvg";
-import type { RenderError, RenderOutcome } from "./syntax";
+import type { Diagnostic, RenderOutcome } from "./syntax";
 
 /** The diagram font as a PlantUML font name: the CSS family list without quotes, which skinparam would keep literally. */
 export function plantumlFontName(): string {
@@ -82,16 +82,16 @@ const ERROR_MARKER = /^\[From .*\(line (\d+)\)\s*\]$/;
 
 /**
  * PlantUML draws syntax errors as an SVG: a "PlantUML version …" banner, a "[From … (line N) ]" header (N counts the
- * lines it was given), the source, then the message in red. Returns the message and the source line, or null for a
+ * lines it was given), the source, then the message in red. Returns the error and its source line, or null for a
  * normal diagram. `start` is the @start line's index when THEME_STYLE was injected after it, else -1.
  */
-export function parseErrorSvg(doc: Document, start: number): RenderError | null {
+export function parseErrorSvg(doc: Document, start: number): Diagnostic | null {
   const texts = [...doc.querySelectorAll("text")];
   // Invalid @startjson/@startyaml data and engine crashes are drawn as ordinary SVGs with no line.
   const first = texts[0]?.textContent?.trim() ?? "";
-  if (texts.length === 1 && /^Your data does not sound like \w+ data$/.test(first)) return { message: first };
+  if (texts.length === 1 && /^Your data does not sound like \w+ data$/.test(first)) return { severity: "error", message: first };
   if (/^An error has occurred(?:!| : )/.test(first) && texts.some((text) => /^java\.|has crashed/.test(text.textContent?.trim() ?? ""))) {
-    return { message: "PlantUML crashed while drawing this diagram." };
+    return { severity: "error", message: "PlantUML crashed while drawing this diagram." };
   }
   // The banner comes first, so a diagram label that looks like the header is not mistaken for an error.
   if (!texts[0]?.textContent?.startsWith("PlantUML version")) return null;
@@ -108,7 +108,7 @@ export function parseErrorSvg(doc: Document, start: number): RenderError | null 
   const hint = /^cannot include\b/i.test(message) ? " (the PlantUML standard library and file includes are not available)" : "";
   // Lines after the @start line were shifted by the injected style; one inside the style points at the @start line.
   const line = start < 0 || reported < start + 2 ? reported : Math.max(start + 1, reported - THEME_STYLE_LENGTH);
-  return { message: message + hint, line };
+  return { severity: "error", message: message + hint, from: { line } };
 }
 
 /** An engine call that takes longer is reported as an error so the queue moves on. */
@@ -123,7 +123,7 @@ export const BUSY_MESSAGE =
 let slowCall: Promise<unknown> | null = null;
 let latestRequest = 0;
 let previousRender: Promise<unknown> = Promise.resolve();
-let latestResult: Promise<RenderOutcome> = Promise.resolve({ ok: false, error: { message: "" } });
+let latestResult: Promise<RenderOutcome> = Promise.resolve({ ok: false, diagnostics: [{ severity: "error", message: "" }] });
 
 /**
  * Renders one at a time, so slow diagrams do not build a backlog in the engine's queue while the user types. A request
@@ -196,7 +196,7 @@ async function renderNow(code: string, isCurrent: () => boolean): Promise<Render
     render = await plantumlEngine();
   } catch (error) {
     console.error("Failed to load the PlantUML engine", error);
-    return { ok: false, error: { message: "The PlantUML engine failed to load. Reload the app and try again." } };
+    return { ok: false, diagnostics: [{ severity: "error", message: "The PlantUML engine failed to load. Reload the app and try again." }] };
   }
   const { lines, start, keyword } = withThemeStyle(code);
   await fontLoad;
@@ -209,17 +209,17 @@ async function renderNow(code: string, isCurrent: () => boolean): Promise<Render
     const error = parseErrorSvg(doc, start);
     if (error) {
       console.error("PlantUML render failed", error.message);
-      return { ok: false, error };
+      return { ok: false, diagnostics: [error] };
     }
     // Like Mermaid's aria-roledescription, names the diagram type (from the @start keyword, which does not change while
     // the body is edited) so the preview refits only when the type changes.
     doc.documentElement.setAttribute("aria-roledescription", `plantuml-${keyword ?? "diagram"}`);
-    return { ok: true, svg: sanitizeSvg(doc), ms };
+    return { ok: true, svg: sanitizeSvg(doc), ms, diagnostics: [] };
   } catch (error) {
     // Engine failures (a crash, a diagram over the size limit, a timeout) come as an error message with no line.
     console.error("PlantUML render failed", error);
     // The engine is Java compiled to JS: drop the exception class it puts before the message.
     const message = (error instanceof Error ? error.message : String(error)).replace(/^java\.[\w.$]+:\s*/, "");
-    return { ok: false, error: { message } };
+    return { ok: false, diagnostics: [{ severity: "error", message }] };
   }
 }

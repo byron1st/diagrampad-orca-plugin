@@ -1,0 +1,164 @@
+import type { ElkExtendedEdge, ElkNode, ElkPort, LayoutOptions } from "elkjs/lib/elk-api";
+import type { CncAttachment, CncBinding, CncComponent, CncConnector, CncModel, CncNode, CncRole, CncStyle } from "../model";
+import { componentText, connectorText, portText, roleText } from "./labels";
+import type { Measure } from "./measure";
+import { SIZES, TEXT, labelHeight } from "./theme";
+
+/** DSL 7 "ELK input": fixed, not set by the DSL. */
+export const ROOT_OPTIONS: LayoutOptions = {
+  "elk.algorithm": "layered",
+  "elk.direction": "RIGHT",
+  "elk.edgeRouting": "ORTHOGONAL",
+  "elk.hierarchyHandling": "INCLUDE_CHILDREN",
+  "elk.portConstraints": "FREE",
+  // Absolute coordinates for every shape and edge, so the drawing needs no parent offsets.
+  "json.shapeCoords": "ROOT",
+  "json.edgeCoords": "ROOT",
+};
+
+/** Every bind edge's id starts with this; an attachment edge's never does. */
+export const BIND_PREFIX = "bind:";
+
+export function isBindEdge(edge: { id?: string }): boolean {
+  return edge.id?.startsWith(BIND_PREFIX) ?? false;
+}
+
+/** The role's connector style rides along, so attachment lines can follow it. */
+type Role = Pick<CncRole, "id" | "direction"> & { style: CncStyle };
+
+/** What a graph needs to know about the roles: which way an attachment flows. */
+function roleIndex(nodes: readonly CncNode[], into: Map<string, Role>): Map<string, Role> {
+  for (const node of nodes) {
+    if (node.kind === "connector") for (const role of node.roles) into.set(role.id, { id: role.id, direction: role.direction, style: node.style });
+    else roleIndex(node.children, into);
+  }
+  return into;
+}
+
+const attachmentEdgeId = (a: CncAttachment): string => `${a.port}--${a.role}`;
+
+/** Attachment edge: an initiator role is entered from the port, a responder role leaves to the port. */
+function attachmentEdge(a: CncAttachment, roles: Map<string, Role>): ElkExtendedEdge {
+  const role = roles.get(a.role);
+  if (!role) throw new Error(`Attachment names an unknown role ${a.role}`);
+  const [source, target] = role.direction === "initiator" ? [a.port, a.role] : [a.role, a.port];
+  return { id: attachmentEdgeId(a), sources: [source], targets: [target] };
+}
+
+/** "in" when every attachment on the port is a responder role, "out" when all are initiators, else null (none or mixed). */
+function flowOf(portId: string, attachments: readonly CncAttachment[], roles: Map<string, Role>): "in" | "out" | null {
+  const directions = new Set(attachments.filter((a) => a.port === portId).map((a) => roles.get(a.role)?.direction));
+  if (directions.size !== 1) return null;
+  return directions.has("responder") ? "in" : "out";
+}
+
+/**
+ * Bind edge (DSL 7): from the composite's outer port to the inner port when the outer port's attachments are all
+ * responder roles, the other way when all are initiators; otherwise the inner port's attachments decide, and outer to
+ * inner is the default. [ASSUMED] the inner port's attachments map the same way (all responder: outer to inner).
+ */
+function bindingEdge(b: CncBinding, outside: readonly CncAttachment[], inside: readonly CncAttachment[], roles: Map<string, Role>): ElkExtendedEdge {
+  const flow = flowOf(b.outer, outside, roles) ?? flowOf(b.inner, inside, roles) ?? "in";
+  const [source, target] = flow === "out" ? [b.inner, b.outer] : [b.outer, b.inner];
+  return { id: `${BIND_PREFIX}${b.outer}--${b.inner}`, sources: [source], targets: [target] };
+}
+
+type Item = { id: string; label: string; style: "port" | "role" };
+
+/** An ELK port with its label, so ELK keeps the room the label needs outside the owner and tells us where to draw it. */
+function elkPort(item: Item, measure: Measure): ElkPort {
+  const text = TEXT[item.style];
+  return {
+    id: item.id,
+    width: SIZES.port,
+    height: SIZES.port,
+    labels: [{ text: item.label, width: Math.ceil(measure(item.label, text)), height: labelHeight(text) }],
+  };
+}
+
+function ports(owner: CncComponent | CncConnector, measure: Measure): ElkPort[] {
+  const items: Item[] =
+    owner.kind === "component"
+      ? owner.ports.map((p) => ({ id: p.id, label: portText(p), style: "port" }))
+      : owner.roles.map((r) => ({ id: r.id, label: roleText(r), style: "role" }));
+  return items.map((item) => elkPort(item, measure));
+}
+
+/**
+ * A leaf grows with its ports. Ports are FREE, so which side holds them is only known after layout; ELK sizes the node
+ * from the ports it placed (`PORTS`, `PORT_LABELS`) and never below the minimum we measured for the text.
+ */
+function leafSize(width: number, height: number): LayoutOptions {
+  return {
+    "elk.nodeSize.constraints": "PORTS PORT_LABELS MINIMUM_SIZE",
+    "elk.nodeSize.minimum": `(${width}, ${height})`,
+    "elk.spacing.portPort": String(SIZES.portGap),
+  };
+}
+
+function componentNode(c: CncComponent, outside: readonly CncAttachment[], roles: Map<string, Role>, measure: Measure): ElkNode {
+  const node: ElkNode = { id: c.id, ports: ports(c, measure), layoutOptions: { "elk.portLabels.placement": "OUTSIDE" } };
+  const { title, stereotype } = componentText(c);
+  if (c.children.length === 0) {
+    const wide = Math.max(measure(title, TEXT.title), stereotype ? measure(stereotype, TEXT.stereotype) : 0);
+    node.layoutOptions = { ...node.layoutOptions, ...leafSize(Math.max(SIZES.componentWidth, Math.ceil(wide) + 2 * SIZES.boxPadding), SIZES.componentHeight) };
+    return node;
+  }
+  const { top, side, bottom } = SIZES.compositePadding;
+  const header = measure(title, TEXT.title) + (stereotype ? SIZES.headerGap + measure(stereotype, TEXT.stereotype) : 0);
+  node.layoutOptions = {
+    ...node.layoutOptions,
+    "elk.padding": `[top=${top},left=${side},bottom=${bottom},right=${side}]`,
+    "elk.nodeSize.constraints": "MINIMUM_SIZE",
+    "elk.nodeSize.minimum": `(${Math.ceil(header) + 2 * side}, 0)`,
+  };
+  node.children = c.children.map((child) => nodeOf(child, c.attachments, roles, measure));
+  node.edges = [...c.attachments.map((a) => attachmentEdge(a, roles)), ...c.bindings.map((b) => bindingEdge(b, outside, c.attachments, roles))];
+  return node;
+}
+
+function connectorNode(c: CncConnector, measure: Measure): ElkNode {
+  const width = Math.max(SIZES.connectorWidth, Math.ceil(measure(connectorText(c), TEXT.header)) + SIZES.connectorHeight);
+  return { id: c.id, ports: ports(c, measure), layoutOptions: { "elk.portLabels.placement": "OUTSIDE", ...leafSize(width, SIZES.connectorHeight) } };
+}
+
+/** `scope` holds the attachments of the scope that contains this node (a composite's bind needs the outer port's attachments). */
+function nodeOf(node: CncNode, scope: readonly CncAttachment[], roles: Map<string, Role>, measure: Measure): ElkNode {
+  return node.kind === "component" ? componentNode(node, scope, roles, measure) : connectorNode(node, measure);
+}
+
+/**
+ * The ELK graph of the model (DSL 7): instances are nodes, composites hold their children, ports and roles are ELK
+ * ports of their owner, attachments and binds are edges. An attachment sits in the edge list of the scope that
+ * declares it, a bind in its composite's own list.
+ */
+export function buildElkGraph(model: CncModel, measure: Measure): ElkNode {
+  const roles = roleIndex(model.children, new Map());
+  return {
+    id: "root",
+    layoutOptions: { ...ROOT_OPTIONS },
+    children: model.children.map((n) => nodeOf(n, model.attachments, roles, measure)),
+    edges: model.attachments.map((a) => attachmentEdge(a, roles)),
+  };
+}
+
+function attachmentsOf(nodes: readonly CncNode[], into: CncAttachment[]): CncAttachment[] {
+  for (const node of nodes) {
+    if (node.kind === "component") {
+      into.push(...node.attachments);
+      attachmentsOf(node.children, into);
+    }
+  }
+  return into;
+}
+
+/** The style of the connector each attachment edge ends on, by edge id: the line follows its connector's type. */
+export function attachmentStyles(model: CncModel): Map<string, CncStyle> {
+  const roles = roleIndex(model.children, new Map());
+  const styles = new Map<string, CncStyle>();
+  for (const a of [...model.attachments, ...attachmentsOf(model.children, [])]) {
+    const role = roles.get(a.role);
+    if (role) styles.set(attachmentEdgeId(a), role.style);
+  }
+  return styles;
+}

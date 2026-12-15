@@ -1,5 +1,5 @@
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
-import type { DiagramSyntax, RenderError } from "../lib/syntax";
+import type { Diagnostic, DiagramSyntax } from "../lib/syntax";
 import type { RenderStatus } from "../lib/useDiagramRender";
 import CodeEditor, { type CodeEditorHandle } from "./CodeEditor";
 import { IconButton, Spinner } from "./Controls";
@@ -18,7 +18,8 @@ type Props = {
   onChange: (code: string) => void;
   status: RenderStatus;
   ms: number | null;
-  error: RenderError | null;
+  /** Errors and warnings of the last render; the banner shows the first error, the status bar the counts. */
+  diagnostics: readonly Diagnostic[];
   wordWrap: boolean;
   onToggleWordWrap: () => void;
   style?: CSSProperties;
@@ -28,7 +29,9 @@ type Props = {
   hidden?: boolean;
 };
 
-function RenderStatusText({ status, ms }: { status: RenderStatus; ms: number | null }) {
+const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+function RenderStatusText({ status, ms, errors, warnings }: { status: RenderStatus; ms: number | null; errors: number; warnings: number }) {
   if (status === "rendering")
     return (
       <span className="status-item">
@@ -36,18 +39,26 @@ function RenderStatusText({ status, ms }: { status: RenderStatus; ms: number | n
         Rendering…
       </span>
     );
+  const warningText = warnings > 0 && <span className="status-item status-warning">{plural(warnings, "warning")}</span>;
   if (status === "error")
     return (
-      <span className="status-item status-error">
-        <Icon name="close" size={14} />1 error
-      </span>
+      <>
+        <span className="status-item status-error">
+          <Icon name="close" size={14} />
+          {plural(errors, "error")}
+        </span>
+        {warningText}
+      </>
     );
   if (status === "rendered" && ms !== null)
     return (
-      <span className="status-item status-ok">
-        <Icon name="check" size={14} />
-        Rendered in {ms} ms
-      </span>
+      <>
+        <span className="status-item status-ok">
+          <Icon name="check" size={14} />
+          Rendered in {ms} ms
+        </span>
+        {warningText}
+      </>
     );
   return null;
 }
@@ -62,7 +73,7 @@ export default function EditorPane({
   onChange,
   status,
   ms,
-  error,
+  diagnostics,
   wordWrap,
   onToggleWordWrap,
   style,
@@ -71,6 +82,9 @@ export default function EditorPane({
 }: Props) {
   const editor = useRef<CodeEditorHandle>(null);
   const [cursor, setCursor] = useState(initialCursor ?? { line: 1, column: 1 });
+  const errors = diagnostics.filter((d) => d.severity === "error");
+  const error = errors[0];
+  const line = error?.from?.line;
 
   return (
     <section className="pane editor-pane" aria-label="Source" style={style} hidden={hidden}>
@@ -94,7 +108,7 @@ export default function EditorPane({
           readOnly={readOnly}
           initialCursor={initialCursor}
           onChange={onChange}
-          error={error}
+          diagnostics={diagnostics}
           wordWrap={wordWrap}
           onCursor={(line, column) => {
             setCursor({ line, column });
@@ -106,18 +120,24 @@ export default function EditorPane({
         <div className="error-banner" role="alert">
           <Icon name="alert" size={18} className="error-banner-icon" />
           <div className="error-banner-text">
-            <p className="error-banner-title">{error.line !== undefined ? `Parse error on line ${error.line}` : "Parse error"}</p>
-            <p className="error-banner-message">{error.message}</p>
+            <p className="error-banner-title">
+              {line !== undefined ? `Parse error on line ${line}` : "Parse error"}
+              {errors.length > 1 && <span className="error-banner-more">{`+${errors.length - 1} more`}</span>}
+            </p>
+            <p className="error-banner-message">
+              {error.message}
+              {error.code && <span className="error-banner-code">{error.code}</span>}
+            </p>
           </div>
-          {error.line !== undefined && (
-            <button type="button" className="error-banner-action" onClick={() => editor.current?.goTo(error.line ?? 1, error.column)}>
+          {line !== undefined && (
+            <button type="button" className="error-banner-action" onClick={() => editor.current?.goTo(line, error.from?.column)}>
               Go to line
             </button>
           )}
         </div>
       )}
       <div className="status-bar">
-        <RenderStatusText status={status} ms={ms} />
+        <RenderStatusText status={status} ms={ms} errors={errors.length} warnings={diagnostics.length - errors.length} />
         <span>
           Ln {cursor.line}, Col {cursor.column}
         </span>

@@ -54,13 +54,14 @@ test("the font is Orca's UI font without quotes, and a given font name goes into
 test("maps the reported line back to the source line", () => {
   // Source line 3 is reported after the injected lines.
   expect(parseErrorSvg(parse(errorSvg(3 + THEME_STYLE.length, "Syntax Error? (Assumed diagram type: sequence)")), 0)).toEqual({
+    severity: "error",
     message: "Syntax Error? (Assumed diagram type: sequence)",
-    line: 3,
+    from: { line: 3 },
   });
   // Lines before the @start line are not shifted.
-  expect(parseErrorSvg(parse(errorSvg(1, "Syntax Error?")), 2)?.line).toBe(1);
+  expect(parseErrorSvg(parse(errorSvg(1, "Syntax Error?")), 2)?.from?.line).toBe(1);
   // A line inside the injected style points at the @start line.
-  expect(parseErrorSvg(parse(errorSvg(3, "Syntax Error?")), 0)?.line).toBe(1);
+  expect(parseErrorSvg(parse(errorSvg(3, "Syntax Error?")), 0)?.from?.line).toBe(1);
 });
 
 test("explains that includes are not available", () => {
@@ -84,9 +85,9 @@ test("an @start line inside a leading block comment is not the block start", () 
 
 test("invalid JSON or YAML data and engine crashes are errors without a line, not diagrams", () => {
   const svg = (...texts: string[]) => `<svg xmlns="http://www.w3.org/2000/svg">${texts.map((t) => `<text>${t}</text>`).join("")}</svg>`;
-  expect(parseErrorSvg(parse(svg("Your data does not sound like JSON data")), 0)).toEqual({ message: "Your data does not sound like JSON data" });
-  expect(parseErrorSvg(parse(svg("Your data does not sound like YAML data")), 0)).toEqual({ message: "Your data does not sound like YAML data" });
-  expect(parseErrorSvg(parse(svg("An error has occurred!", "java.lang.NullPointerException")), 0)).toEqual({ message: "PlantUML crashed while drawing this diagram." });
+  expect(parseErrorSvg(parse(svg("Your data does not sound like JSON data")), 0)).toEqual({ severity: "error", message: "Your data does not sound like JSON data" });
+  expect(parseErrorSvg(parse(svg("Your data does not sound like YAML data")), 0)).toEqual({ severity: "error", message: "Your data does not sound like YAML data" });
+  expect(parseErrorSvg(parse(svg("An error has occurred!", "java.lang.NullPointerException")), 0)).toEqual({ severity: "error", message: "PlantUML crashed while drawing this diagram." });
 });
 
 test("a diagram whose labels read like those messages is not an error", () => {
@@ -137,7 +138,7 @@ test("a slow engine call times out; the next render waits for it instead of queu
     render.mockImplementationOnce(() => new Promise<string>((resolve) => (finishSlow = resolve)));
     const slow = renderPlantuml("@startuml\nA -> B\n@enduml");
     await vi.advanceTimersByTimeAsync(RENDER_TIMEOUT_MS);
-    expect(await slow).toEqual({ ok: false, error: { message: SLOW_MESSAGE } });
+    expect(await slow).toEqual({ ok: false, diagnostics: [{ severity: "error", message: SLOW_MESSAGE }] });
 
     // While the slow call still runs, the next render does not reach the engine.
     render.mockClear();
@@ -158,7 +159,7 @@ test("a slow engine call times out; the next render waits for it instead of queu
     expect((await hung).ok).toBe(false);
     const waiting = renderPlantuml("@startuml\nA -> B : waiting\n@enduml");
     await vi.advanceTimersByTimeAsync(RENDER_TIMEOUT_MS);
-    expect(await waiting).toEqual({ ok: false, error: { message: BUSY_MESSAGE } });
+    expect(await waiting).toEqual({ ok: false, diagnostics: [{ severity: "error", message: BUSY_MESSAGE }] });
     expect(render).toHaveBeenCalledTimes(1);
   } finally {
     vi.useRealTimers();
@@ -194,7 +195,7 @@ test("a render replaced while it waits is skipped; renders run one at a time", a
 test("raw-content blocks (dot, ditaa, …) get no style and keep their error lines", () => {
   const dot = "@startdot\ndigraph G { a -> b }\n@enddot";
   expect(withThemeStyle(dot)).toEqual({ lines: dot.split("\n"), start: -1, keyword: "dot" });
-  expect(parseErrorSvg(parse(errorSvg(2, "Syntax Error?")), -1)?.line).toBe(2);
+  expect(parseErrorSvg(parse(errorSvg(2, "Syntax Error?")), -1)?.from?.line).toBe(2);
 });
 
 test("renders sanitized SVG with the theme style", async () => {
@@ -212,19 +213,34 @@ test("renders sanitized SVG with the theme style", async () => {
 test("returns and logs syntax errors with the source line", async () => {
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   render.mockResolvedValue(errorSvg(3 + THEME_STYLE.length, "Syntax Error?"));
-  expect(await renderPlantuml("@startuml\nA -> B\nfoo ((\n@enduml")).toEqual({ ok: false, error: { message: "Syntax Error?", line: 3 } });
+  expect(await renderPlantuml("@startuml\nA -> B\nfoo ((\n@enduml")).toEqual({ ok: false, diagnostics: [{ severity: "error", message: "Syntax Error?", from: { line: 3 } }] });
   expect(log).toHaveBeenCalledWith("PlantUML render failed", "Syntax Error?");
 });
 
 test("reports engine failures and load failures", async () => {
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   render.mockRejectedValue(new Error("Diagram too large"));
-  expect(await renderPlantuml("@startuml\n@enduml")).toEqual({ ok: false, error: { message: "Diagram too large" } });
+  expect(await renderPlantuml("@startuml\n@enduml")).toEqual({ ok: false, diagnostics: [{ severity: "error", message: "Diagram too large" }] });
   render.mockRejectedValue(new Error("java.lang.RuntimeException: emoji.js is not available"));
-  expect(await renderPlantuml("@startuml\n@enduml")).toEqual({ ok: false, error: { message: "emoji.js is not available" } });
+  expect(await renderPlantuml("@startuml\n@enduml")).toEqual({ ok: false, diagnostics: [{ severity: "error", message: "emoji.js is not available" }] });
   load.mockRejectedValue(new Error("chunk failed"));
   const result = await renderPlantuml("@startuml\n@enduml");
   expect(result.ok).toBe(false);
-  if (!result.ok) expect(result.error.message).toMatch(/failed to load/);
+  if (!result.ok) expect(result.diagnostics[0].message).toMatch(/failed to load/);
   expect(log).toHaveBeenCalledTimes(3);
+});
+
+test("a successful render carries no diagnostics and a failed one carries exactly one error without a column", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  render.mockResolvedValue('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><text>A</text></svg>');
+  const ok = await renderPlantuml("@startuml\nA -> B\n@enduml");
+  expect(ok.diagnostics).toEqual([]);
+  render.mockResolvedValue(errorSvg(2 + THEME_STYLE.length, "Syntax Error?"));
+  const failed = await renderPlantuml("@startuml\nfoo ((\n@enduml");
+  expect(failed.ok).toBe(false);
+  expect(failed.diagnostics).toHaveLength(1);
+  expect(failed.diagnostics[0].severity).toBe("error");
+  // PlantUML reports lines only: no column (or range end) is made up.
+  expect(failed.diagnostics[0].from).toEqual({ line: 2 });
+  expect(failed.diagnostics[0].to).toBeUndefined();
 });
