@@ -9,9 +9,12 @@ Thumbs.db
 *.swp
 *.swo
 
-# Local agent settings (project skills under .claude/skills stay tracked)
+# Local agent settings. Skills stay on disk but are not part of the plugin tree.
 .claude/*
-!.claude/skills/
+.grok/skills/
+
+# Local verification skill. Orca plugin validation fails when it is part of the plugin tree.
+.agents/skills/verify-diagrampad/
 
 # Env / secrets
 .env
