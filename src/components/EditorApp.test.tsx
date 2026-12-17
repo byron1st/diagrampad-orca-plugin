@@ -13,7 +13,13 @@ import { DEFAULT_SETTINGS, type Settings } from "../lib/settings";
 import EditorApp, { CONFLICT_TEXT } from "./EditorApp";
 
 // The diagram engines do not run in jsdom; each render echoes its source so the preview shows what was rendered.
-const fakeRender = vi.hoisted(() => async (code: string) => ({ ok: true as const, svg: `<svg viewBox="0 0 10 5"><text>${code}</text></svg>`, ms: 1, diagnostics: [] }));
+// A source with "forced" in it cannot take a dark scheme and is drawn light, like a Mermaid block with its own theme.
+const fakeRender = vi.hoisted(
+  () => async (code: string, requested: "light" | "dark") => {
+    const scheme = code.includes("forced") ? ("light" as const) : requested;
+    return { ok: true as const, svg: `<svg viewBox="0 0 10 5" data-scheme="${scheme}"><text>${code}</text></svg>`, ms: 1, diagnostics: [], scheme };
+  },
+);
 vi.mock("../lib/render", () => ({ renderMermaid: vi.fn(fakeRender) }));
 vi.mock("../lib/plantumlRender", () => ({ renderPlantuml: vi.fn(fakeRender) }));
 vi.mock("../lib/export", async (importOriginal) => ({ ...(await importOriginal<typeof import("../lib/export")>()), svgToPng: vi.fn() }));
@@ -43,6 +49,8 @@ beforeEach(() => {
 afterEach(() => {
   mock?.dispose();
   mock = null;
+  document.documentElement.classList.remove("dark", "light");
+  vi.mocked(renderMermaid).mockImplementation(fakeRender);
 });
 
 async function setup(options: {
@@ -391,7 +399,7 @@ describe("render diagnostics", () => {
 
   /** Renders the source with the given outcome, except the source "ok", which renders cleanly. */
   function renderOutcomes(outcomes: Record<string, RenderOutcome>): void {
-    vi.mocked(renderMermaid).mockImplementation(async (code) => outcomes[code.trim()] ?? (await fakeRender(code)));
+    vi.mocked(renderMermaid).mockImplementation(async (code, scheme) => outcomes[code.trim()] ?? (await fakeRender(code, scheme)));
   }
 
   afterEach(() => {
@@ -423,7 +431,7 @@ describe("render diagnostics", () => {
   });
 
   test("a render that only warns shows the warning count but no error state anywhere", async () => {
-    renderOutcomes({ warn: { ok: true, svg: '<svg viewBox="0 0 10 5"><text>warn</text></svg>', ms: 7, diagnostics: [NOTE] } });
+    renderOutcomes({ warn: { ok: true, svg: '<svg viewBox="0 0 10 5"><text>warn</text></svg>', ms: 7, diagnostics: [NOTE], scheme: "light" } });
     const { container } = await setup({ kind: "mermaid", text: "warn", settings: { layout: "single", singlePane: "preview" } });
     await previewShows("warn");
     expect(container.querySelector(".status-warning")?.textContent).toBe("1 warning");
@@ -431,5 +439,339 @@ describe("render diagnostics", () => {
     expect(container.querySelector(".preview-svg-stale")).toBeNull();
     expect(screen.queryByRole("img", { name: "has errors" })).toBeNull();
     expect(screen.queryByText("Showing last valid render")).toBeNull();
+  });
+});
+
+describe("diagram theme", () => {
+  const DIAGRAM = "flowchart TD\n  A\n";
+  const PNG = { bytes: new ArrayBuffer(4), width: 20, height: 10 };
+  const BUSY = "PlantUML is still busy with an earlier diagram that took too long.";
+  const paper = () => screen.getByTestId("preview-svg").style.background;
+  const drawnIn = () => screen.getByTestId("preview-svg").querySelector("svg")?.getAttribute("data-scheme");
+  const darkFrame = () => document.documentElement.classList.add("dark");
+  const switchTheme = (to: "light" | "dark") =>
+    act(async () => {
+      document.documentElement.classList.remove("dark", "light");
+      document.documentElement.classList.add(to);
+    });
+  const openMermaid = (options: Parameters<typeof setup>[0] = {}) => setup({ kind: "mermaid", text: DIAGRAM, ...options });
+
+  test("draws in the frame's theme on its paper, and follows a switch in place with the editor kept", async () => {
+    darkFrame();
+    const { container } = await openMermaid();
+    await waitFor(() => expect(drawnIn()).toBe("dark"));
+    expect(renderMermaid).toHaveBeenCalledWith(DIAGRAM, "dark");
+    expect(paper()).toBe("rgb(24, 24, 27)");
+    const view = editorView(container);
+    type(container, "flowchart TD\n  B\n");
+    await previewShows("flowchart TD\n  B\n");
+
+    await switchTheme("light");
+    await waitFor(() => expect(drawnIn()).toBe("light"));
+    expect(paper()).toBe("rgb(255, 255, 255)");
+    expect(editorView(container)).toBe(view);
+    expect(editorText(container)).toBe("flowchart TD\n  B\n");
+  });
+
+  test("a block that cannot take the dark theme sits on a white paper in a dark frame", async () => {
+    darkFrame();
+    await openMermaid({ text: "forced\n" });
+    await waitFor(() => expect(drawnIn()).toBe("light"));
+    expect(paper()).toBe("rgb(255, 255, 255)");
+  });
+
+  test("a theme change while the code has an error redraws the last valid render and keeps the error", async () => {
+    const BAD: Diagnostic = { severity: "error", message: "Unexpected token", from: { line: 1, column: 1 } };
+    vi.mocked(renderMermaid).mockImplementation(async (code, scheme) => (code.trim() === "bad" ? { ok: false, diagnostics: [BAD] } : fakeRender(code, scheme)));
+    const { container } = await openMermaid();
+    await waitFor(() => expect(drawnIn()).toBe("light"));
+    type(container, "bad");
+    await waitFor(() => expect(container.querySelector(".error-banner")).not.toBeNull());
+    await switchTheme("dark");
+    await waitFor(() => expect(drawnIn()).toBe("dark"));
+    expect(paper()).toBe("rgb(24, 24, 27)");
+    expect(screen.getByTestId("preview-svg").textContent).toBe(DIAGRAM);
+    expect(container.querySelector(".error-banner")).not.toBeNull();
+  });
+
+  test("a light preview saves the SVG with the menu click alone", async () => {
+    const saveAs = vi.fn<SaveAs>().mockResolvedValue("saved");
+    await openMermaid({ override: (host) => ({ ...host, saveAs }) });
+    await waitFor(() => expect(drawnIn()).toBe("light"));
+    await openExport(/SVG file/);
+    expect(saveAs).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Preparing SVG/)).toBeNull();
+  });
+
+  test("a dark preview exports SVG light: prepared first, saved from the Save click", async () => {
+    darkFrame();
+    const saveAs = vi.fn<SaveAs>().mockResolvedValue("saved");
+    await openMermaid({ override: (host) => ({ ...host, saveAs }) });
+    await waitFor(() => expect(drawnIn()).toBe("dark"));
+    await openExport(/SVG file/);
+    expect(saveAs).not.toHaveBeenCalled();
+    expect(await screen.findByText("SVG ready")).toBeTruthy();
+    expect(saveAs).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(saveAs).toHaveBeenCalledTimes(1);
+    const [request] = saveAs.mock.calls[0];
+    expect(request).toMatchObject({ suggestedName: "flowchart.svg", mimeType: "image/svg+xml" });
+    expect(request.data).toContain('data-scheme="light"');
+    expect(request.data).toContain("<text>flowchart TD");
+    await waitFor(() => expect(screen.queryByText("SVG ready")).toBeNull());
+    expect(screen.getByText("Saved")).toBeTruthy();
+  });
+
+  test("a dark preview exports PNG from the light render", async () => {
+    darkFrame();
+    vi.mocked(svgToPng).mockResolvedValue(PNG);
+    const saveAs = vi.fn<SaveAs>().mockResolvedValue("saved");
+    await openMermaid({ override: (host) => ({ ...host, saveAs }) });
+    await waitFor(() => expect(drawnIn()).toBe("dark"));
+    await openExport(/PNG image/);
+    expect(await screen.findByText("PNG ready · 20×10")).toBeTruthy();
+    expect(vi.mocked(svgToPng).mock.calls[0][0]).toContain('data-scheme="light"');
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(saveAs).toHaveBeenCalledWith({ suggestedName: "flowchart.png", mimeType: "image/png", data: PNG.bytes });
+  });
+
+  test("a block drawn light in a dark frame exports SVG with the menu click alone", async () => {
+    darkFrame();
+    const saveAs = vi.fn<SaveAs>().mockResolvedValue("saved");
+    await openMermaid({ text: "forced\n", override: (host) => ({ ...host, saveAs }) });
+    await waitFor(() => expect(drawnIn()).toBe("light"));
+    await openExport(/SVG file/);
+    expect(saveAs).toHaveBeenCalledTimes(1);
+  });
+
+  test("a prepared export goes stale once the diagram source changes", async () => {
+    darkFrame();
+    const { container } = await openMermaid();
+    await waitFor(() => expect(drawnIn()).toBe("dark"));
+    await openExport(/SVG file/);
+    await screen.findByText("SVG ready");
+    expect(screen.queryByText(/changed after this SVG/)).toBeNull();
+    type(container, "flowchart TD\n  B\n");
+    expect(await screen.findByText("The diagram changed after this SVG was prepared")).toBeTruthy();
+  });
+
+  test("a theme switch drops the prepared export", async () => {
+    darkFrame();
+    await openMermaid();
+    await waitFor(() => expect(drawnIn()).toBe("dark"));
+    await openExport(/SVG file/);
+    await screen.findByText("SVG ready");
+    await switchTheme("light");
+    await waitFor(() => expect(drawnIn()).toBe("light"));
+    expect(screen.queryByText(/SVG ready/)).toBeNull();
+  });
+
+  test("a theme switch while the export is preparing drops it, and its late result is ignored", async () => {
+    darkFrame();
+    let finish: (outcome: RenderOutcome) => void = () => undefined;
+    await openMermaid();
+    await waitFor(() => expect(drawnIn()).toBe("dark"));
+    vi.mocked(renderMermaid).mockImplementationOnce(() => new Promise<RenderOutcome>((resolve) => (finish = resolve)));
+    await openExport(/SVG file/);
+    expect(screen.getByText(/Preparing SVG/)).toBeTruthy();
+    await switchTheme("light");
+    expect(screen.queryByText(/Preparing SVG/)).toBeNull();
+    await act(async () => finish({ ok: true, svg: "<svg/>", ms: 1, diagnostics: [], scheme: "light" }));
+    expect(screen.queryByText(/SVG ready/)).toBeNull();
+  });
+
+  test("cancelling a prepared export saves nothing", async () => {
+    darkFrame();
+    const saveAs = vi.fn<SaveAs>().mockResolvedValue("saved");
+    await openMermaid({ override: (host) => ({ ...host, saveAs }) });
+    await waitFor(() => expect(drawnIn()).toBe("dark"));
+    await openExport(/SVG file/);
+    await screen.findByText("SVG ready");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel SVG export" }));
+    expect(screen.queryByText(/SVG ready/)).toBeNull();
+    expect(saveAs).not.toHaveBeenCalled();
+  });
+
+  test("a light render that fails closes the bar with a toast and logs the cause", async () => {
+    darkFrame();
+    await openMermaid();
+    await waitFor(() => expect(drawnIn()).toBe("dark"));
+    vi.mocked(renderMermaid).mockResolvedValueOnce({ ok: false, diagnostics: [{ severity: "error", message: BUSY }] });
+    await openExport(/SVG file/);
+    expect(await screen.findByText(`Couldn't draw the SVG in the light theme. ${BUSY}`)).toBeTruthy();
+    expect(screen.queryByText(/Preparing SVG/)).toBeNull();
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("Couldn't draw the SVG in the light theme."), expect.objectContaining({ message: BUSY }));
+  });
+
+  test("keeps preparing while the light render waits, then ends with its message", async () => {
+    darkFrame();
+    let finish: (outcome: RenderOutcome) => void = () => undefined;
+    await openMermaid();
+    await waitFor(() => expect(drawnIn()).toBe("dark"));
+    vi.mocked(renderMermaid).mockImplementationOnce(() => new Promise<RenderOutcome>((resolve) => (finish = resolve)));
+    await openExport(/PNG image/);
+    expect(screen.getByText(/Preparing PNG/)).toBeTruthy();
+    await act(async () => finish({ ok: false, diagnostics: [{ severity: "error", message: BUSY }] }));
+    expect(screen.queryByText(/Preparing PNG/)).toBeNull();
+    expect(screen.getByText(`Couldn't draw the PNG in the light theme. ${BUSY}`)).toBeTruthy();
+    expect(svgToPng).not.toHaveBeenCalled();
+  });
+});
+
+describe("dark preview export paths", () => {
+  const DIAGRAM = "flowchart TD\n  A\n";
+  const PNG_RESULT = { bytes: new ArrayBuffer(4), width: 20, height: 10 };
+  const drawnIn = () => screen.getByTestId("preview-svg").querySelector("svg")?.getAttribute("data-scheme");
+  const openDark = async (options: Parameters<typeof setup>[0] = {}) => {
+    document.documentElement.classList.add("dark");
+    const opened = await setup({ kind: "mermaid", text: DIAGRAM, ...options });
+    await waitFor(() => expect(drawnIn()).toBe("dark"));
+    return opened;
+  };
+
+  test("exports the last valid source, drawn light, while the current code has an error", async () => {
+    const BAD: Diagnostic = { severity: "error", message: "Unexpected token", from: { line: 1, column: 1 } };
+    vi.mocked(renderMermaid).mockImplementation(async (code, scheme) => (code.trim() === "bad" ? { ok: false, diagnostics: [BAD] } : fakeRender(code, scheme)));
+    const saveAs = vi.fn<SaveAs>().mockResolvedValue("saved");
+    const { container } = await openDark({ override: (host) => ({ ...host, saveAs }) });
+    type(container, "bad");
+    await waitFor(() => expect(container.querySelector(".error-banner")).not.toBeNull());
+    await openExport(/SVG file/);
+    await screen.findByText("SVG ready");
+    expect(renderMermaid).toHaveBeenLastCalledWith(DIAGRAM, "light", { oneOff: true });
+    expect(screen.queryByText(/changed after this SVG/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(saveAs.mock.calls[0][0].data).toContain('data-scheme="light"');
+    expect(saveAs.mock.calls[0][0].data).toContain("<text>flowchart TD");
+  });
+
+  test("saving a stale prepared export writes the render it was prepared from", async () => {
+    const saveAs = vi.fn<SaveAs>().mockResolvedValue("saved");
+    const { container } = await openDark({ override: (host) => ({ ...host, saveAs }) });
+    await openExport(/SVG file/);
+    await screen.findByText("SVG ready");
+    type(container, "flowchart TD\n  B\n");
+    await screen.findByText("The diagram changed after this SVG was prepared");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(saveAs.mock.calls[0][0].data).toContain("<text>flowchart TD\n  A\n</text>");
+    expect(saveAs.mock.calls[0][0].data).not.toContain("  B");
+  });
+
+  test("a PNG that cannot be built from the light render is reported and the bar closes", async () => {
+    const cause = new Error("too big");
+    vi.mocked(svgToPng).mockRejectedValue(cause);
+    await openDark();
+    await openExport(/PNG image/);
+    expect(await screen.findByText("Failed to export PNG.")).toBeTruthy();
+    expect(screen.queryByText(/Preparing PNG/)).toBeNull();
+    expect(console.error).toHaveBeenCalledWith("[diagrampad] Failed to export PNG.", cause);
+  });
+
+  test("an engine that throws during the light render is reported as a failed export", async () => {
+    await openDark();
+    const cause = new Error("engine crashed");
+    vi.mocked(renderMermaid).mockRejectedValueOnce(cause);
+    await openExport(/SVG file/);
+    expect(await screen.findByText("Failed to export SVG.")).toBeTruthy();
+    expect(screen.queryByText(/Preparing SVG/)).toBeNull();
+    expect(console.error).toHaveBeenCalledWith("[diagrampad] Failed to export SVG.", cause);
+  });
+
+  test("a failing light render without an error message falls back to a generic one", async () => {
+    await openDark();
+    vi.mocked(renderMermaid).mockResolvedValueOnce({ ok: false, diagnostics: [] });
+    await openExport(/SVG file/);
+    expect(await screen.findByText("Couldn't draw the SVG in the light theme. The diagram could not be rendered.")).toBeTruthy();
+  });
+
+  test("a failed save keeps the prepared bar and reports the failure", async () => {
+    const cause = new Error("disk full");
+    const saveAs = vi.fn<SaveAs>().mockRejectedValue(cause);
+    await openDark({ override: (host) => ({ ...host, saveAs }) });
+    await openExport(/SVG file/);
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Failed to export SVG.")).toBeTruthy();
+    expect(console.error).toHaveBeenCalledWith("[diagrampad] Failed to export SVG.", cause);
+    expect(screen.getByText("SVG ready")).toBeTruthy();
+  });
+
+  test("a cancelled save dialog keeps the SVG bar so the person can save again", async () => {
+    const saveAs = vi.fn<SaveAs>().mockResolvedValueOnce("cancelled").mockResolvedValueOnce("saved");
+    await openDark({ override: (host) => ({ ...host, saveAs }) });
+    await openExport(/SVG file/);
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    await waitFor(() => expect(saveAs).toHaveBeenCalledTimes(1));
+    await act(async () => undefined);
+    expect(screen.getByText("SVG ready")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByText("SVG ready")).toBeNull());
+    expect(saveAs).toHaveBeenCalledTimes(2);
+  });
+
+  test("a second export request replaces the first, and the first's late result is ignored", async () => {
+    vi.mocked(svgToPng).mockResolvedValue(PNG_RESULT);
+    await openDark();
+    let finish: (outcome: RenderOutcome) => void = () => undefined;
+    vi.mocked(renderMermaid).mockImplementationOnce(() => new Promise<RenderOutcome>((resolve) => (finish = resolve)));
+    await openExport(/SVG file/);
+    expect(screen.getByText(/Preparing SVG/)).toBeTruthy();
+    await openExport(/PNG image/);
+    expect(await screen.findByText("PNG ready · 20×10")).toBeTruthy();
+    await act(async () => finish({ ok: true, svg: "<svg/>", ms: 1, diagnostics: [], scheme: "light" }));
+    expect(screen.getByText("PNG ready · 20×10")).toBeTruthy();
+    expect(screen.queryByText("SVG ready")).toBeNull();
+  });
+
+  test("a theme switch while a PNG is preparing drops it, and its late result is ignored", async () => {
+    let resolve: (png: typeof PNG_RESULT) => void = () => undefined;
+    vi.mocked(svgToPng).mockImplementation(() => new Promise((r) => (resolve = r)));
+    await openDark();
+    await openExport(/PNG image/);
+    expect(screen.getByText(/Preparing PNG/)).toBeTruthy();
+    await act(async () => {
+      document.documentElement.classList.replace("dark", "light");
+    });
+    expect(screen.queryByText(/Preparing PNG/)).toBeNull();
+    await act(async () => resolve(PNG_RESULT));
+    expect(screen.queryByText(/PNG ready/)).toBeNull();
+  });
+
+  test("a prepared export is dropped when another block opens", async () => {
+    await openDark({ kind: "markdown", text: MD });
+    await openExport(/SVG file/);
+    await screen.findByText("SVG ready");
+    fireEvent.change(screen.getByRole("combobox", { name: "Diagram block" }), { target: { value: "1" } });
+    expect(screen.queryByText("SVG ready")).toBeNull();
+  });
+
+  test("a prepared export is dropped when an outside change replaces the open block's text", async () => {
+    const { mock } = await openDark();
+    await openExport(/SVG file/);
+    await screen.findByText("SVG ready");
+    act(() => mock.replace("flowchart TD\n  Outside\n"));
+    await previewShows("flowchart TD\n  Outside\n");
+    expect(screen.queryByText("SVG ready")).toBeNull();
+  });
+
+  test("a prepared export is dropped when an outside change makes another block take the open one's place", async () => {
+    const { mock } = await openDark({ kind: "markdown", text: MD });
+    fireEvent.change(screen.getByRole("combobox", { name: "Diagram block" }), { target: { value: "1" } });
+    await previewShows("sequenceDiagram\n  A->>B: hi");
+    await openExport(/SVG file/);
+    await screen.findByText("SVG ready");
+    act(() => mock.replace("```mermaid\nflowchart TD\n  Only\n```\n"));
+    await previewShows("flowchart TD\n  Only");
+    expect(screen.queryByText("SVG ready")).toBeNull();
+  });
+
+  test("a PlantUML block is drawn light again for the export", async () => {
+    const { renderPlantuml } = await import("../lib/plantumlRender");
+    const saveAs = vi.fn<SaveAs>().mockResolvedValue("saved");
+    await openDark({ kind: "plantuml", text: "@startuml\nA -> B\n@enduml\n", override: (host) => ({ ...host, saveAs }) });
+    await openExport(/SVG file/);
+    await screen.findByText("SVG ready");
+    expect(renderPlantuml).toHaveBeenLastCalledWith("@startuml\nA -> B\n@enduml", "light", { oneOff: true });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(saveAs.mock.calls[0][0].data).toContain('data-scheme="light"');
   });
 });

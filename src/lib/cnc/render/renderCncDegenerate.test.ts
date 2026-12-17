@@ -170,8 +170,8 @@ describe("determinism", () => {
   });
 
   test("the SVG does not depend on time: only ms differs", async () => {
-    const a = await renderCncWith(sources.one, deps);
-    const b = await renderCncWith(sources.one, deps);
+    const a = await renderCncWith(sources.one, "light", deps);
+    const b = await renderCncWith(sources.one, "light", deps);
     if (!a.ok || !b.ok) throw new Error("expected renders");
     expect(a.svg).toBe(b.svg);
     expect(Number.isInteger(a.ms)).toBe(true);

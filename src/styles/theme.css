@@ -920,7 +920,7 @@ button:disabled {
   font-weight: 600;
 }
 
-.png-bar {
+.export-bar {
   display: inline-flex;
   align-items: center;
   gap: var(--dp-space-2);
@@ -932,7 +932,7 @@ button:disabled {
   white-space: nowrap;
 }
 
-.png-bar-stale {
+.export-bar-stale {
   color: var(--dp-warning-ink);
   font-size: 12px;
 }
@@ -959,11 +959,10 @@ button:disabled {
   color: var(--orca-foreground);
 }
 
-/* The diagram always sits on white paper in the light DiagramPad theme, whatever Orca's theme. */
+/* The diagram sits on the paper of the scheme it was drawn in (set inline from the palette). */
 .preview-svg {
   padding: var(--dp-space-4);
   border-radius: var(--orca-radius);
-  background: var(--dp-paper);
   box-shadow: 0 0 0 1px var(--orca-border);
 }
 

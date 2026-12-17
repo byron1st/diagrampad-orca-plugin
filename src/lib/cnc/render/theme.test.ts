@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { FALLBACK_DIAGRAM_FONT } from "../../diagramFont";
-import { cncFonts, fontShorthand, loadCncFonts, TEXT } from "./theme";
+import { cncColors, cncFonts, fontShorthand, loadCncFonts, TEXT } from "./theme";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -39,4 +39,10 @@ test("loadCncFonts waits for the sans and the mono family, and a failed load is 
   await loadCncFonts({ sans: "Sans X", mono: "Mono X" }, "text");
   expect(load.mock.calls.map(([spec, text]) => [spec, text])).toEqual([["14px Sans X", "text"], ["14px Mono X", "text"]]);
   expect(log).toHaveBeenCalledWith("Failed to load the diagram mono font", expect.any(Error));
+});
+
+// The light colors before the palette existed (SPEC-2); the dark ones are the Workbench dark tokens.
+test("the C&C colors per scheme", () => {
+  expect(cncColors("light")).toEqual({ ink: "#09090B", border: "#3F3F46", text: "#3F3F46", muted: "#6B6B74", paper: "#FFFFFF", composite: "#FAFAFA", accent: "#3355D8", connector: "#f3f4f6" });
+  expect(cncColors("dark")).toEqual({ ink: "#FAFAFA", border: "#D4D4D8", text: "#D4D4D8", muted: "#A1A1AA", paper: "#18181B", composite: "#141416", accent: "#8FA2FF", connector: "#2E2E33" });
 });

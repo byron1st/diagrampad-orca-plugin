@@ -1,5 +1,6 @@
 import type { Extension } from "@codemirror/state";
 import { cncSyntax } from "./cncSyntax";
+import type { DiagramScheme } from "./diagramTheme";
 import { mermaidSyntax } from "./mermaidSyntax";
 import { plantumlSyntax } from "./plantumlSyntax";
 
@@ -15,10 +16,16 @@ export type Diagnostic = {
   to?: SourcePosition;
 };
 
-/** Diagnostics are in source order (unpositioned last). A failure carries at least one error; a success carries warnings only. */
+/**
+ * Diagnostics are in source order (unpositioned last). A failure carries at least one error; a success carries warnings only
+ * and the scheme the SVG was drawn in, which is "light" for a block that cannot take the requested dark theme.
+ */
 export type RenderOutcome =
-  | { ok: true; svg: string; ms: number; diagnostics: readonly Diagnostic[] }
+  | { ok: true; svg: string; ms: number; diagnostics: readonly Diagnostic[]; scheme: DiagramScheme }
   | { ok: false; diagnostics: readonly Diagnostic[] };
+
+/** `oneOff`: the caller wants this source's own result and nothing else replaces it (an export, a redraw of an earlier source), as opposed to the live preview, where a newer request makes an older one obsolete. */
+export type RenderOptions = { oneOff?: boolean };
 
 /** Everything the app needs from one diagram language (Mermaid, PlantUML, …). */
 export type DiagramSyntax = {
@@ -27,8 +34,8 @@ export type DiagramSyntax = {
   label: string;
   /** Markdown code fence info strings (lowercase) whose blocks are written in this syntax. */
   fences: readonly string[];
-  /** Renders to an SVG string; diagnostic positions are already source positions. */
-  render: (code: string) => Promise<RenderOutcome>;
+  /** Renders to an SVG string in `scheme` (or in light when the block cannot take it); diagnostic positions are already source positions. */
+  render: (code: string, scheme: DiagramScheme, options?: RenderOptions) => Promise<RenderOutcome>;
   /** CodeMirror language and highlighting for this syntax. */
   editor: Extension;
   /** Toolbar type chip, e.g. "flowchart · TD". Shown next to `label`, so it never repeats it; null hides the chip. */

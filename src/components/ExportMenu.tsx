@@ -8,9 +8,9 @@ type Props = {
   onOpenChange: (open: boolean) => void;
   /** The last valid render; both entries are disabled without one. */
   svg: string | null;
-  /** Runs inside the menu item's click: opens the save dialog right away. */
+  /** Runs inside the menu item's click: saves right away from a light preview, otherwise prepares the SVG for the save bar. */
   onSaveSvg: () => void;
-  /** Starts the PNG conversion; the PNG save bar opens the dialog once it is ready. */
+  /** Starts the PNG conversion; the save bar opens the dialog once it is ready. */
   onPreparePng: () => void;
 };
 

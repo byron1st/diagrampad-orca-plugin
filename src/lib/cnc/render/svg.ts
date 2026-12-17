@@ -3,7 +3,8 @@ import type { CncComponent, CncConnector, CncModel, CncNode, CncProp, CncStyle }
 import { attachmentStyles, isBindEdge } from "./graph";
 import { componentText, connectorText } from "./labels";
 import { xmlSafe } from "./text";
-import { BIND_DASH, COLORS, DASHES, SIZES, TEXT, TWO_LINE_BASELINES, baselineShift, type Fonts, type TextStyle } from "./theme";
+import { BIND_DASH, DASHES, SIZES, TEXT, TWO_LINE_BASELINES, baselineShift, cncColors, type CncColors, type Fonts, type TextStyle } from "./theme";
+import type { DiagramScheme } from "../../diagramTheme";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -90,6 +91,7 @@ class Drawing {
   constructor(
     private readonly fonts: Fonts,
     readonly geometry: Geometry,
+    readonly colors: CncColors,
   ) {}
 
   /** A new SVG element with `text` as its text content, so nothing in a label can become markup. */
@@ -126,7 +128,7 @@ class Drawing {
   }
 
   rect(parent: Element, b: Box, rx: number, fill: string, style: CncStyle): void {
-    this.el(parent, "rect", { x: b.x, y: b.y, width: b.width, height: b.height, rx, fill, ...borderOf(style, COLORS.border) });
+    this.el(parent, "rect", { x: b.x, y: b.y, width: b.width, height: b.height, rx, fill, ...borderOf(style, this.colors.border) });
     this.bounds.add(b.x, b.y, b.width, b.height);
   }
 
@@ -142,29 +144,29 @@ class Drawing {
     const g = this.group(parent, c.children.length > 0 ? "composite" : "component", c.id, tooltip(c.title, c.desc, c.caption, c.props));
     const { title, stereotype } = componentText(c);
     if (c.children.length > 0) {
-      this.rect(g, b, SIZES.radius.composite, c.style.fill ?? COLORS.composite, c.style);
-      const header = this.text(g, title, TEXT.title, b.x + SIZES.compositePadding.side / 2, b.y + SIZES.compositeTitleBaseline, COLORS.ink, "start");
+      this.rect(g, b, SIZES.radius.composite, c.style.fill ?? this.colors.composite, c.style);
+      const header = this.text(g, title, TEXT.title, b.x + SIZES.compositePadding.side / 2, b.y + SIZES.compositeTitleBaseline, this.colors.ink, "start");
       if (stereotype !== null) {
         const { font, size, weight } = TEXT.stereotype;
-        this.el(header, "tspan", { dx: SIZES.headerGap, "font-family": this.fonts[font], "font-size": size, "font-weight": weight, fill: COLORS.muted }, stereotype);
+        this.el(header, "tspan", { dx: SIZES.headerGap, "font-family": this.fonts[font], "font-size": size, "font-weight": weight, fill: this.colors.muted }, stereotype);
       }
       return;
     }
-    this.rect(g, b, SIZES.radius.component, c.style.fill ?? COLORS.paper, c.style);
+    this.rect(g, b, SIZES.radius.component, c.style.fill ?? this.colors.paper, c.style);
     const cx = b.x + b.width / 2;
     const cy = b.y + b.height / 2;
-    if (stereotype === null) this.text(g, title, TEXT.title, cx, cy + baselineShift(TEXT.title), COLORS.ink);
+    if (stereotype === null) this.text(g, title, TEXT.title, cx, cy + baselineShift(TEXT.title), this.colors.ink);
     else {
-      this.text(g, title, TEXT.title, cx, cy + TWO_LINE_BASELINES.title, COLORS.ink);
-      this.text(g, stereotype, TEXT.stereotype, cx, cy + TWO_LINE_BASELINES.stereotype, COLORS.muted);
+      this.text(g, title, TEXT.title, cx, cy + TWO_LINE_BASELINES.title, this.colors.ink);
+      this.text(g, stereotype, TEXT.stereotype, cx, cy + TWO_LINE_BASELINES.stereotype, this.colors.muted);
     }
   }
 
   connector(parent: Element, c: CncConnector): void {
     const b = this.shape(c.id);
     const g = this.group(parent, "connector", c.id, tooltip(c.header, c.desc, c.caption, c.props));
-    this.rect(g, b, Math.min(b.height, SIZES.connectorHeight) / 2, c.style.fill ?? COLORS.connector, { ...c.style, stroke: c.style.stroke ?? COLORS.muted });
-    this.text(g, connectorText(c), TEXT.header, b.x + b.width / 2, b.y + b.height / 2 + baselineShift(TEXT.header), COLORS.text);
+    this.rect(g, b, Math.min(b.height, SIZES.connectorHeight) / 2, c.style.fill ?? this.colors.connector, { ...c.style, stroke: c.style.stroke ?? this.colors.muted });
+    this.text(g, connectorText(c), TEXT.header, b.x + b.width / 2, b.y + b.height / 2 + baselineShift(TEXT.header), this.colors.text);
   }
 
   /** The ■ of a component port or the ○ of a connector role, with its name (the text ELK measured) where ELK put the label. */
@@ -174,8 +176,8 @@ class Drawing {
     if (!p || !owner) throw new Error(`ELK returned no port ${id}`);
     const b = box(p, id);
     const g = this.group(parent, kind, id, tip);
-    if (kind === "port") this.el(g, "rect", { x: b.x, y: b.y, width: b.width, height: b.height, fill: COLORS.border });
-    else this.el(g, "circle", { cx: b.x + b.width / 2, cy: b.y + b.height / 2, r: b.width / 2 - SIZES.stroke / 2, fill: COLORS.paper, stroke: COLORS.muted, "stroke-width": SIZES.stroke });
+    if (kind === "port") this.el(g, "rect", { x: b.x, y: b.y, width: b.width, height: b.height, fill: this.colors.border });
+    else this.el(g, "circle", { cx: b.x + b.width / 2, cy: b.y + b.height / 2, r: b.width / 2 - SIZES.stroke / 2, fill: this.colors.paper, stroke: this.colors.muted, "stroke-width": SIZES.stroke });
     this.bounds.add(b.x, b.y, b.width, b.height);
     const placed = p.labels?.[0];
     if (!placed?.text) return;
@@ -183,7 +185,7 @@ class Drawing {
     const style = TEXT[kind];
     const anchor = labelAnchor(b, owner);
     const x = anchor === "start" ? l.x : anchor === "end" ? l.x + l.width : l.x + l.width / 2;
-    this.text(g, placed.text, style, x, l.y + l.height / 2 + baselineShift(style), kind === "port" ? COLORS.text : COLORS.muted, anchor);
+    this.text(g, placed.text, style, x, l.y + l.height / 2 + baselineShift(style), kind === "port" ? this.colors.text : this.colors.muted, anchor);
     this.bounds.add(l.x, l.y, l.width, l.height);
   }
 
@@ -230,8 +232,9 @@ class Drawing {
  * Draws the laid-out model in the current notation. `layout` is the ELK result of `buildElkGraph` with ROOT
  * coordinates. Returns an unsanitized SVG document: the caller passes it through `sanitizeSvg`.
  */
-export function buildSvgDocument(model: CncModel, layout: ElkNode, fonts: Fonts): Document {
-  const drawing = new Drawing(fonts, collect(layout, { shapes: new Map(), ports: new Map(), owners: new Map(), edges: [] }));
+export function buildSvgDocument(model: CncModel, layout: ElkNode, fonts: Fonts, scheme: DiagramScheme): Document {
+  const drawing = new Drawing(fonts, collect(layout, { shapes: new Map(), ports: new Map(), owners: new Map(), edges: [] }), cncColors(scheme));
+  const { colors } = drawing;
   const root = drawing.doc.documentElement;
   const content = drawing.el(root, "g");
   const lineStyles = attachmentStyles(model);
@@ -240,8 +243,8 @@ export function buildSvgDocument(model: CncModel, layout: ElkNode, fonts: Fonts)
   const lines = drawing.el(content, "g", { class: "cnc-edges" });
   for (const edge of drawing.geometry.edges) {
     const border: Attrs = isBindEdge(edge)
-      ? { stroke: COLORS.accent, "stroke-width": SIZES.stroke, "stroke-dasharray": BIND_DASH }
-      : borderOf(lineStyles.get(edge.id ?? "") ?? {}, COLORS.muted);
+      ? { stroke: colors.accent, "stroke-width": SIZES.stroke, "stroke-dasharray": BIND_DASH }
+      : borderOf(lineStyles.get(edge.id ?? "") ?? {}, colors.muted);
     drawing.edge(lines, edge, border);
   }
   drawing.ports(content, model.children);
@@ -255,9 +258,9 @@ export function buildSvgDocument(model: CncModel, layout: ElkNode, fonts: Fonts)
   const height = Math.ceil(maxY - minY + 2 * m);
   content.setAttribute("transform", `translate(${m - minX} ${m - minY})`);
   root.setAttribute("viewBox", `0 0 ${width} ${height}`);
-  // The paper, so an exported SVG is white on any background; it is drawn first.
+  // The paper, so an exported SVG has its own background on any page; it is drawn first.
   const paper = drawing.doc.createElementNS(SVG_NS, "rect");
-  for (const [k, v] of Object.entries({ width, height, fill: COLORS.paper })) paper.setAttribute(k, String(v));
+  for (const [k, v] of Object.entries({ width, height, fill: colors.paper })) paper.setAttribute(k, String(v));
   root.insertBefore(paper, content);
   return drawing.doc;
 }

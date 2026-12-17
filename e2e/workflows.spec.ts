@@ -52,7 +52,7 @@ test("PNG export: a cancelled save dialog keeps the bar, Cancel closes it", asyn
   });
   await page.getByRole("button", { name: "Export" }).click();
   await page.getByRole("menuitem", { name: /PNG image/ }).click();
-  const bar = page.locator(".png-bar");
+  const bar = page.locator(".export-bar");
   await bar.getByRole("button", { name: "Save" }).click({ timeout: 5000 });
   await expect.poll(() => page.evaluate(() => window.__diagramPadDev?.saved.length)).toBe(1);
   await expect(bar.getByRole("button", { name: "Save" })).toBeVisible();

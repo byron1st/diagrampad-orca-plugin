@@ -1,27 +1,32 @@
 /**
- * Sizes, colors and fonts of the "current" C&C notation. Diagrams always render in the light DiagramPad theme on a
- * white paper (like `diagramTheme.ts`), so these are fixed values, not `--orca-*` variables.
+ * Sizes, colors and fonts of the "current" C&C notation. Colors come from the diagram palette of the scheme being drawn;
+ * they are fixed values, not `--orca-*` variables, because the SVG is exported as it is.
  */
 import { diagramFontFamily, loadDiagramFont } from "../../diagramFont";
-import { themeVariables as theme } from "../../diagramTheme";
+import { PALETTES, type DiagramScheme } from "../../diagramTheme";
 
-/** The Workbench zinc palette of Mermaid and PlantUML, so a C&C diagram sits beside them; only the pill fill comes from the notation reference. */
-export const COLORS = {
-  /** Titles. */
-  ink: theme.textColor,
-  /** Box borders and the filled port squares. */
-  border: theme.nodeBorder,
-  /** Port names and connector headers. */
-  text: theme.labelTextColor,
-  /** Stereotypes, role names and symbols, attachment lines, the pill border. */
-  muted: theme.lineColor,
-  paper: theme.background,
-  composite: theme.compositeBackground,
-  /** Binding lines. */
-  accent: theme.secondaryBorderColor,
-  /** The connector pill fill: the notation reference's light gray, which the DiagramPad theme has no variable for. */
-  connector: "#f3f4f6",
-} as const;
+/** The Workbench zinc palette of Mermaid and PlantUML, so a C&C diagram sits beside them. */
+export function cncColors(scheme: DiagramScheme) {
+  const palette = PALETTES[scheme];
+  return {
+    /** Titles. */
+    ink: palette.text,
+    /** Box borders and the filled port squares. */
+    border: palette.stroke,
+    /** Port names and connector headers. */
+    text: palette.subtleText,
+    /** Stereotypes, role names and symbols, attachment lines, the pill border. */
+    muted: palette.edge,
+    paper: palette.paper,
+    composite: palette.groupBg,
+    /** Binding lines. */
+    accent: palette.accent.stroke,
+    /** The connector pill fill: the notation reference's light gray in light; the palette has no Workbench token for it. */
+    connector: palette.pill,
+  } as const;
+}
+
+export type CncColors = ReturnType<typeof cncColors>;
 
 /** Where the baseline of a composite's title sits below the composite's top edge. */
 const COMPOSITE_TITLE_BASELINE = 22;

@@ -1,6 +1,6 @@
 /*
  * Workbench tokens for what Orca does not provide: spacing, control sizes, syntax highlight colors,
- * the diagram paper and the search match color. Colors, radius and UI fonts come from --orca-*
+ * and the search match color. Colors, radius and UI fonts come from --orca-*
  * (theme.css).
  */
 
@@ -30,9 +30,6 @@
   --dp-shadow-md: 0 10px 28px color-mix(in srgb, var(--orca-foreground) 10%, transparent);
   --dp-shadow-lg: 0 12px 32px color-mix(in srgb, var(--orca-foreground) 14%, transparent);
   --dp-shadow-xl: 0 24px 64px color-mix(in srgb, var(--orca-foreground) 28%, transparent);
-
-  /* The diagram paper: always white, like the light DiagramPad theme the diagrams render in */
-  --dp-paper: #ffffff;
 
   /*
    * Warning (Orca has no warning color). --dp-warning marks: search match tint, wavy underline.
