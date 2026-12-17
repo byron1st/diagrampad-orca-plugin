@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import Preview, { MAX_ZOOM, MIN_ZOOM, stepZoom, wheelZoom } from "./Preview";
 
 function setup(overrides: Partial<Parameters<typeof Preview>[0]> = {}) {
-  const props = { svg: null, hasError: false, loading: false, fitKey: 0, ...overrides };
+  const props = { svg: null, scheme: "light" as const, hasError: false, loading: false, fitKey: 0, ...overrides };
   return { props, ...render(<Preview {...props} />) };
 }
 
@@ -12,6 +12,13 @@ test("renders the svg without an error", () => {
   expect(screen.getByTestId("preview-svg").querySelector("svg#d")).not.toBeNull();
   expect(screen.queryByText("Showing last valid render")).toBeNull();
   expect(screen.getByTestId("preview-svg").className).toBe("preview-svg");
+});
+
+test("sits the svg on the paper of the scheme it was drawn in", () => {
+  const { props, rerender } = setup({ svg: '<svg id="d"></svg>', scheme: "dark" });
+  expect(screen.getByTestId("preview-svg").style.background).toBe("rgb(24, 24, 27)");
+  rerender(<Preview {...props} scheme="light" />);
+  expect(screen.getByTestId("preview-svg").style.background).toBe("rgb(255, 255, 255)");
 });
 
 test("shows the last svg greyed out with a pill while the code has an error", () => {

@@ -1,3 +1,4 @@
+import type { DiagramScheme } from "../../diagramTheme";
 import { sanitizeSvg } from "../../sanitizeSvg";
 import type { Diagnostic, RenderOutcome } from "../../syntax";
 import { parseCnc } from "../parse";
@@ -20,11 +21,11 @@ export type CncRenderDeps = {
 export const FAILURE_PREFIX = "Layout failed: ";
 
 /**
- * Parse, load fonts, measure, lay out with ELK, draw, sanitize. A source with errors returns the parser's diagnostics as
+ * Parse, load fonts, measure, lay out with ELK, draw in `scheme`'s colors (the layout does not depend on it), sanitize. A source with errors returns the parser's diagnostics as
  * they are, without waiting for fonts; any other failure returns its warnings plus one error without a position (and logs
  * its cause). Never rejects.
  */
-export async function renderCncWith(code: string, deps: CncRenderDeps): Promise<RenderOutcome> {
+export async function renderCncWith(code: string, scheme: DiagramScheme, deps: CncRenderDeps): Promise<RenderOutcome> {
   const started = performance.now();
   let warnings: readonly Diagnostic[] = [];
   try {
@@ -35,8 +36,8 @@ export async function renderCncWith(code: string, deps: CncRenderDeps): Promise<
     const graph = buildElkGraph(model, deps.measure);
     const elk = await deps.loadElk();
     const layout = await elk.layout(graph);
-    const svg = sanitizeSvg(buildSvgDocument(model, layout, deps.fonts));
-    return { ok: true, svg, ms: Math.round(performance.now() - started), diagnostics };
+    const svg = sanitizeSvg(buildSvgDocument(model, layout, deps.fonts, scheme));
+    return { ok: true, svg, ms: Math.round(performance.now() - started), diagnostics, scheme };
   } catch (error: unknown) {
     console.error("C&C layout or rendering failed", error);
     const message = FAILURE_PREFIX + (error instanceof Error ? error.message : String(error));
@@ -45,7 +46,7 @@ export async function renderCncWith(code: string, deps: CncRenderDeps): Promise<
 }
 
 /** Renders C&C source to an SVG string in the browser: canvas text measurement, elkjs loaded on first use. */
-export function renderCnc(code: string): Promise<RenderOutcome> {
+export function renderCnc(code: string, scheme: DiagramScheme): Promise<RenderOutcome> {
   const fonts = cncFonts();
-  return renderCncWith(code, { measure: canvasMeasure(fonts), fonts, loadElk, loadFonts: (text) => loadCncFonts(fonts, text) });
+  return renderCncWith(code, scheme, { measure: canvasMeasure(fonts), fonts, loadElk, loadFonts: (text) => loadCncFonts(fonts, text) });
 }

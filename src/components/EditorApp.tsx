@@ -3,19 +3,20 @@ import { composeBlockView, openBlockView, type BlockView } from "../doc/blockVie
 import { extractBlocks, type DiagramBlock, type FileKind } from "../doc/blocks";
 import { locateBlock } from "../doc/locate";
 import { exportFileName } from "../lib/export";
-import { preparePng, savePng, saveSvg, type ExportReport } from "../lib/exportActions";
+import { LightRenderError, preparePng, renderLightSvg, savePng, saveSvg, type ExportFormat, type ExportReport } from "../lib/exportActions";
 import { clampStoredRatio, type Layout, type Pane, type Settings } from "../lib/settings";
 import { syntaxById } from "../lib/syntax";
 import { codeFontVars, type Typography } from "../lib/typography";
 import { useDiagramRender } from "../lib/useDiagramRender";
+import { useDiagramScheme } from "../lib/useDiagramScheme";
 import { useToasts } from "../lib/useToasts";
 import type { EditorHost, HostNotice } from "../host/types";
 import BlockPicker from "./BlockPicker";
 import EditorPane from "./EditorPane";
 import EmptyState from "./EmptyState";
+import ExportBar, { type PreparedExport } from "./ExportBar";
 import ExportMenu from "./ExportMenu";
 import { LayoutSwitcher, PaneTabs } from "./LayoutControls";
-import PngSaveBar, { type PngExport } from "./PngSaveBar";
 import Preview from "./Preview";
 import SplitHandle from "./SplitHandle";
 import Toasts from "./Toasts";
@@ -54,10 +55,10 @@ export default function EditorApp({ host, kind, settings: initialSettings, typog
   const [typography, setTypography] = useState(initialTypography);
   const [fitKey, setFitKey] = useState(0);
   const [exportOpen, setExportOpen] = useState(false);
-  const [png, setPng] = useState<PngExport | null>(null);
+  const [prepared, setPrepared] = useState<PreparedExport | null>(null);
   const { toasts, show, dismiss } = useToasts();
   const splitRef = useRef<HTMLElement>(null);
-  const pngRun = useRef(0);
+  const exportRun = useRef(0);
 
   // The latest file text and editor state, for host callbacks that outlive a render.
   const fileText = useRef(host.initial);
@@ -69,7 +70,8 @@ export default function EditorApp({ host, kind, settings: initialSettings, typog
 
   const block = open?.view.block ?? null;
   const syntax = block ? syntaxById(block.syntaxId) : null;
-  const render = useDiagramRender(code, syntax ?? syntaxById("mermaid"), open?.view.block.index);
+  const scheme = useDiagramScheme();
+  const render = useDiagramRender(code, syntax ?? syntaxById("mermaid"), scheme, open?.view.block.index);
   const hasError = render.diagnostics.some((d) => d.severity === "error");
   const svg = block ? render.svg : null;
 
@@ -79,6 +81,11 @@ export default function EditorApp({ host, kind, settings: initialSettings, typog
       console.error(`[diagrampad] ${text}`, cause);
       show({ kind: "error", text });
     },
+  };
+
+  const cancelExport = () => {
+    exportRun.current++;
+    setPrepared(null);
   };
 
   /** Opens block `index` of `text` in a fresh editor; the preview fits it. */
@@ -92,9 +99,14 @@ export default function EditorApp({ host, kind, settings: initialSettings, typog
     setOpen((prev) => ({ view: openBlockView(kind, text, target), editorKey: (prev?.editorKey ?? 0) + 1 }));
     setCode(target.content);
     setFitKey((k) => k + 1);
-    pngRun.current++;
-    setPng(null);
+    cancelExport();
   };
+
+  // A theme switch is a reset: it drops a prepared export (the user prepares it again).
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    cancelExport();
+  }, [scheme]);
 
   useEffect(() => {
     const offReplace = host.onReplace((text) => {
@@ -121,7 +133,10 @@ export default function EditorApp({ host, kind, settings: initialSettings, typog
       }
       // Same block: rebase the snapshot; a changed text restarts the editor at the same cursor.
       setOpen({ view: openBlockView(kind, text, target), editorKey: current.editorKey + (changed ? 1 : 0), cursor: changed ? cursor : current.cursor });
-      if (changed) setCode(target.content);
+      if (changed) {
+        setCode(target.content);
+        cancelExport();
+      }
     });
     const offNotice = host.onNotice((notice) => {
       if (notice.kind === "conflict") {
@@ -171,39 +186,49 @@ export default function EditorApp({ host, kind, settings: initialSettings, typog
 
   const fileName = (ext: "svg" | "png") => exportFileName(syntax?.typeName(code) ?? null, (block?.index ?? 0) + 1, blocks.length, ext);
 
+  /**
+   * Exports are always light. A light render is saved as it is; a dark one is drawn light again first, which is async, so
+   * the save moves to the bar's Save click. A new request cancels the one in progress: its result is ignored.
+   */
+  const prepare = (format: ExportFormat) => {
+    const source = render.source;
+    if (!svg || !syntax || source === null) return;
+    const run = ++exportRun.current;
+    const name = fileName(format);
+    setPrepared({ status: "preparing", format });
+    const light = render.scheme === "light" ? Promise.resolve(svg) : renderLightSvg(syntax, source);
+    light
+      .then((lightSvg): Promise<PreparedExport> =>
+        format === "svg"
+          ? Promise.resolve({ status: "ready", format: "svg", name, source, svg: lightSvg })
+          : preparePng(lightSvg).then((png) => ({ status: "ready", format: "png", name, source, ...png })),
+      )
+      .then(
+        (ready) => {
+          if (run === exportRun.current) setPrepared(ready);
+        },
+        (cause: unknown) => {
+          if (run !== exportRun.current) return;
+          setPrepared(null);
+          const label = format.toUpperCase();
+          report.error(cause instanceof LightRenderError ? `Couldn't draw the ${label} in the light theme. ${cause.message}` : `Failed to export ${label}.`, cause);
+        },
+      );
+  };
+
   const onSaveSvg = () => {
-    if (svg) void saveSvg(svg, fileName("svg"), host.saveAs, report);
-  };
-
-  const onPreparePng = () => {
     if (!svg) return;
-    // A new request cancels the one in progress: its result is ignored.
-    const run = ++pngRun.current;
-    const name = fileName("png");
-    setPng({ status: "preparing" });
-    preparePng(svg).then(
-      (prepared) => {
-        if (run === pngRun.current) setPng({ status: "ready", ...prepared, name, svg });
-      },
-      (cause: unknown) => {
-        if (run !== pngRun.current) return;
-        setPng(null);
-        report.error("Failed to export PNG.", cause);
-      },
-    );
+    if (render.scheme === "light") void saveSvg(svg, fileName("svg"), host.saveAs, report);
+    else prepare("svg");
   };
 
-  const cancelPng = () => {
-    pngRun.current++;
-    setPng(null);
-  };
-
-  const onSavePng = () => {
-    if (png?.status !== "ready") return;
-    const run = pngRun.current;
-    void savePng(png, png.name, host.saveAs, report).then((status) => {
+  const onSavePrepared = () => {
+    if (prepared?.status !== "ready") return;
+    const run = exportRun.current;
+    const saving = prepared.format === "svg" ? saveSvg(prepared.svg, prepared.name, host.saveAs, report) : savePng(prepared, prepared.name, host.saveAs, report);
+    void saving.then((status) => {
       // Cancelled keeps the bar so the person can save again.
-      if (status === "saved" && run === pngRun.current) setPng(null);
+      if (status === "saved" && run === exportRun.current) setPrepared(null);
     });
   };
 
@@ -222,7 +247,9 @@ export default function EditorApp({ host, kind, settings: initialSettings, typog
         syntaxLabel={syntax?.label ?? null}
         chip={syntax?.chipText(code) ?? null}
         readOnly={readOnly}
-        png={png && <PngSaveBar png={png} stale={png.status === "ready" && png.svg !== svg} onSave={onSavePng} onCancel={cancelPng} />}
+        exportBar={
+          prepared && <ExportBar prepared={prepared} stale={prepared.status === "ready" && prepared.source !== render.source} onSave={onSavePrepared} onCancel={cancelExport} />
+        }
         layout={<LayoutSwitcher layout={layout} onChange={(next: Layout) => update("layout", next)} />}
         exportMenu={
           <ExportMenu
@@ -230,7 +257,7 @@ export default function EditorApp({ host, kind, settings: initialSettings, typog
             onOpenChange={setExportOpen}
             svg={svg}
             onSaveSvg={onSaveSvg}
-            onPreparePng={onPreparePng}
+            onPreparePng={() => prepare("png")}
           />
         }
       />
@@ -257,6 +284,7 @@ export default function EditorApp({ host, kind, settings: initialSettings, typog
           />
           <Preview
             svg={svg}
+            scheme={render.scheme ?? "light"}
             hasError={hasError}
             loading={render.status === "rendering"}
             fitKey={fitKey}

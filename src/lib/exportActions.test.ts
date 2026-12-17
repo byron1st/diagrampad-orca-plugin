@@ -1,6 +1,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { svgToPng } from "./export";
-import { preparePng, SAVED_TEXT, savePng, saveSvg, UNAVAILABLE_TEXT, type SaveAs } from "./exportActions";
+import type { DiagramSyntax } from "./syntax";
+import { LightRenderError, preparePng, renderLightSvg, SAVED_TEXT, savePng, saveSvg, UNAVAILABLE_TEXT, type SaveAs } from "./exportActions";
 
 vi.mock("./export", () => ({
   svgToPng: vi.fn(),
@@ -43,4 +44,20 @@ test("prepares the PNG from the svg as rendered", async () => {
   vi.mocked(svgToPng).mockResolvedValue(png);
   expect(await preparePng(SVG)).toBe(png);
   expect(svgToPng).toHaveBeenCalledWith(SVG);
+});
+
+test("renders the source light for an export, or fails with the engine's message", async () => {
+  const render = vi.fn<DiagramSyntax["render"]>().mockResolvedValueOnce({ ok: true, svg: SVG, ms: 1, diagnostics: [], scheme: "light" });
+  const syntax = { render };
+  expect(await renderLightSvg(syntax, "a --> b")).toBe(SVG);
+  expect(render).toHaveBeenCalledWith("a --> b", "light", { oneOff: true });
+  render.mockResolvedValueOnce({ ok: false, diagnostics: [{ severity: "error", message: "still busy" }] });
+  await expect(renderLightSvg(syntax, "a --> b")).rejects.toEqual(new LightRenderError("still busy"));
+});
+
+test("falls back to a generic message when the failed render carries no error diagnostic", async () => {
+  const render = vi.fn<DiagramSyntax["render"]>().mockResolvedValueOnce({ ok: false, diagnostics: [{ severity: "warning", message: "just a warning" }] });
+  await expect(renderLightSvg({ render }, "a")).rejects.toEqual(new LightRenderError("The diagram could not be rendered."));
+  render.mockResolvedValueOnce({ ok: false, diagnostics: [] });
+  await expect(renderLightSvg({ render }, "a")).rejects.toBeInstanceOf(LightRenderError);
 });

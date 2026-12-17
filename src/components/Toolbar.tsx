@@ -8,13 +8,13 @@ type Props = {
   /** Diagram type chip, e.g. "flowchart · TD". */
   chip: string | null;
   readOnly: boolean;
-  png: ReactNode;
+  exportBar: ReactNode;
   layout: ReactNode;
   exportMenu: ReactNode;
 };
 
-/** Block picker | syntax and type chips | PNG progress | layout controls | Export menu. */
-export default function Toolbar({ picker, syntaxLabel, chip, readOnly, png, layout, exportMenu }: Props) {
+/** Block picker | syntax and type chips | export progress | layout controls | Export menu. */
+export default function Toolbar({ picker, syntaxLabel, chip, readOnly, exportBar, layout, exportMenu }: Props) {
   return (
     <header className="toolbar" role="toolbar" aria-label="Diagram">
       {picker}
@@ -22,7 +22,7 @@ export default function Toolbar({ picker, syntaxLabel, chip, readOnly, png, layo
       {chip && <Chip className="chip-pill">{chip}</Chip>}
       {readOnly && <Chip className="chip-pill chip-readonly">Read-only</Chip>}
       <span className="grow" />
-      {png}
+      {exportBar}
       {layout}
       {exportMenu}
     </header>

@@ -35,7 +35,7 @@ Stack: TypeScript (strict), React 19, Vite 8 multi-entry build, CodeMirror 6, `m
 - `src/host/`: The only layer that touches Orca. `types.ts` (`EditorHost`), `orcaHost.ts` (session, flush, settings, saveAs, typography, theme), `devHost.ts` (in-memory host for dev/E2E).
 - `src/doc/`: File text ↔ `DiagramBlock[]`: md fences, `.puml` `@start…/@end…` blocks, `blockView` reassembly, `locate` after external changes.
 - `src/lib/`: Syntax adapters (`DiagramSyntax` + `SYNTAXES`), renderers, highlighting, SVG sanitizing, export, settings. Knows nothing about `host`.
-- `src/components/`: React UI: toolbar, block picker, editor, preview (zoom/pan), export menu, PNG save bar, toasts.
+- `src/components/`: React UI: toolbar, block picker, editor, preview (zoom/pan), export menu, export save bar, toasts.
 - `src/styles/`: `theme.css` maps `--orca-*`; `workbench.css` holds only values Orca does not provide; `search.css` styles the CodeMirror search panel.
 - `scripts/check-plugin-size.mjs`: Orca install-limit check, run as `postbuild`.
 - Dependency direction: `components → lib, doc, host/types`; `doc → lib/syntax`. A new syntax = one `DiagramSyntax` adapter in `lib/` + `SYNTAXES` entry (+ optional manifest editor and entry).
@@ -45,7 +45,7 @@ Stack: TypeScript (strict), React 19, Vite 8 multi-entry build, CodeMirror 6, `m
 - No `any`, tests included. Take unknown values as `unknown` and narrow them.
 - Call `window.orca` only in `src/host/orcaHost.ts`. Components and `lib` see only the `EditorHost` interface; components get render/highlight/type info only through `DiagramSyntax`, never by importing a specific syntax module.
 - Never swallow errors: render failures go to the editor error banner; export, settings, and session failures go to a toast; always `console.error` the cause. Log Orca error codes as-is and treat unknown codes as `action_failed`.
-- Chrome colors, radius, and UI fonts use `--orca-*` variables only. Use Workbench tokens (`--dp-*`) only for values Orca does not provide. Never hardcode colors. Diagrams always render in the light DiagramPad theme on a white paper.
+- Chrome colors, radius, and UI fonts use `--orca-*` variables only. Use Workbench tokens (`--dp-*`) only for values Orca does not provide. Never hardcode colors. Diagrams follow the frame theme (`dark` class on `<html>`) with the palette of their scheme and the paper that goes with it; blocks that cannot take a theme (Mermaid `theme`/`themeVariables`, PlantUML raw or `!theme`) stay light on white. Exports are always light.
 - Vendored files: when you edit a file copied from `mermaid-studio-orca`, update its "intended differences" row in `docs/VENDORED.md` in the same commit.
 - Source changes ship with a fresh `pnpm build`: commit `editor/` and `THIRD_PARTY_NOTICES.md` in the same commit.
 - Naming: components `PascalCase.tsx`, everything else `camelCase.ts`.
@@ -63,11 +63,11 @@ Stack: TypeScript (strict), React 19, Vite 8 multi-entry build, CodeMirror 6, `m
 - NEVER switch `execution` to `trusted-worker`; keep `sandboxed-ui` and solve it inside the frame.
 - NEVER add capabilities beyond `settings:own`; change `docs/SPEC.md` first if one is truly needed.
 - NEVER use `navigator.clipboard`, `document.execCommand('copy')`, `<a download>`, or `window.open`; export through `host.saveAs` (Orca `files.saveAs`) called from a click handler.
-- NEVER call `host.saveAs` after an async gap; for PNG, prepare first, then save from the "Save" button's click handler.
+- NEVER call `host.saveAs` after an async gap; for PNG, and for SVG while the preview is dark (the export is drawn light again), prepare first, then save from the "Save" button's click handler.
 - NEVER `fetch` remote URLs or load fonts/assets at runtime; bundle them (WOFF/WOFF2 only, no TTF/OTF).
 - NEVER use `localStorage`, `sessionStorage`, or IndexedDB; persist preferences through `settings.set`.
 - NEVER pass `merge` to `document.session` or build a custom conflict UI; follow Orca's default conflict behavior and show the conflict toast.
-- NEVER modify PlantUML source written to the file; inject `THEME_STYLE` only into the render input.
+- NEVER modify PlantUML source written to the file; inject `themeStyle(fontName, palette)` only into the render input.
 - NEVER set Mermaid `themeCSS`, a global `layout`, or CSS that targets Mermaid SVG; configure through `diagramPadConfig` in `diagramTheme.ts`.
 - NEVER render an SVG without `sanitizeSvg`.
 - NEVER add plugin-specific shortcuts, `newFiles`, canvas editing, manual layout, or block add/delete; edit blocks in Orca's Source view instead.

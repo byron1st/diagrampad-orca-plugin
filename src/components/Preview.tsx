@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { TransformComponent, TransformWrapper, type ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
+import { PALETTES, type DiagramScheme } from "../lib/diagramTheme";
 import { IconButton } from "./Controls";
 import { Icon } from "./Icons";
 
@@ -15,6 +16,8 @@ export type PreviewHandle = { zoomIn: () => void; zoomOut: () => void; fit: () =
 
 type Props = {
   svg: string | null;
+  /** The scheme `svg` was drawn in; its paper color sits behind the diagram. */
+  scheme: DiagramScheme;
   /** True while the current source fails to render (the svg is then the last valid one). */
   hasError: boolean;
   /** True until the first render of the open diagram lands. */
@@ -58,7 +61,7 @@ export function wheelZoom(scale: number, deltaY: number): number {
 }
 
 const Preview = forwardRef<PreviewHandle, Props>(function Preview(
-  { svg, hasError, loading, fitKey, actions, style, before, layout, title, hidden = false },
+  { svg, scheme, hasError, loading, fitKey, actions, style, before, layout, title, hidden = false },
   ref,
 ) {
   const zoomRef = useRef<ReactZoomPanPinchRef>(null);
@@ -254,6 +257,7 @@ const Preview = forwardRef<PreviewHandle, Props>(function Preview(
                 ref={contentRef}
                 className={`preview-svg${hasError ? " preview-svg-stale" : ""}`}
                 data-testid="preview-svg"
+                style={{ background: PALETTES[scheme].paper }}
                 dangerouslySetInnerHTML={{ __html: svg }}
               />
             )}

@@ -44,7 +44,7 @@ export const bindFlows = (graph: ElkNode, id: string): string[] => flows(findNod
 
 /** Renders with the real elkjs and the fixed-width measurer; fails the test with the diagnostics when the render is not ok. */
 export async function renderOk(source: string): Promise<{ svg: string; doc: Document; outcome: Extract<RenderOutcome, { ok: true }> }> {
-  const outcome = await renderCncWith(source, deps);
+  const outcome = await renderCncWith(source, "light", deps);
   if (!outcome.ok) throw new Error(`expected a render: ${JSON.stringify(outcome.diagnostics)}`);
   return { svg: outcome.svg, doc: new DOMParser().parseFromString(outcome.svg, "image/svg+xml"), outcome };
 }

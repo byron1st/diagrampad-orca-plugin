@@ -1,9 +1,9 @@
 import { plantumlEngine } from "./plantumlEngine";
 import { diagramFontFamily, loadDiagramFont } from "./diagramFont";
-import { themeVariables as colors } from "./diagramTheme";
+import { PALETTES, RADIUS, type DiagramPalette, type DiagramScheme } from "./diagramTheme";
 import { commentTracker, sourceLines, startLine } from "./plantumlType";
 import { sanitizeSvg } from "./sanitizeSvg";
-import type { Diagnostic, RenderOutcome } from "./syntax";
+import type { Diagnostic, RenderOptions, RenderOutcome } from "./syntax";
 
 /** The diagram font as a PlantUML font name: the CSS family list without quotes, which skinparam would keep literally. */
 export function plantumlFontName(): string {
@@ -11,40 +11,65 @@ export function plantumlFontName(): string {
 }
 
 /**
- * The DiagramPad look (colors from diagramTheme.ts) in `fontName`, which the page can measure, so the engine sizes text in the
+ * The DiagramPad look (colors from the palette) in `fontName`, which the page can measure, so the engine sizes text in the
  * font it paints. It goes right after the @start line, so the author's skinparam, <style> and !theme come later and win.
+ * The dark palette adds a background and per-diagram-type styles: skinparam alone leaves component, use case and state
+ * boxes light, and a global `element` or `root { LineColor }` style would drop the class and interface icon colors and
+ * draw a border around a title.
  */
-export const themeStyle = (fontName: string): string[] => [
-  `skinparam defaultFontName ${fontName}`,
-  `skinparam defaultFontColor ${colors.textColor}`,
-  "skinparam shadowing false",
-  `skinparam roundCorner ${colors.radius}`,
-  `skinparam ArrowColor ${colors.lineColor}`,
-  `skinparam BorderColor ${colors.primaryBorderColor}`,
-  `skinparam ParticipantBackgroundColor ${colors.actorBkg}`,
-  `skinparam ParticipantBorderColor ${colors.actorBorder}`,
-  `skinparam SequenceLifeLineBorderColor ${colors.actorLineColor}`,
-  `skinparam ClassBackgroundColor ${colors.mainBkg}`,
-  `skinparam ActivityBackgroundColor ${colors.mainBkg}`,
-  `skinparam NoteBackgroundColor ${colors.noteBkgColor}`,
-  `skinparam NoteBorderColor ${colors.noteBorderColor}`,
-  "<style>",
-  "mindmapDiagram, wbsDiagram {",
-  `  node { BackgroundColor ${colors.mainBkg}; LineColor ${colors.primaryBorderColor} }`,
-  `  rootNode { BackgroundColor ${colors.secondaryColor}; LineColor ${colors.secondaryBorderColor} }`,
-  "}",
-  "ganttDiagram {",
-  `  task { BackgroundColor ${colors.taskBkgColor}; LineColor ${colors.taskBorderColor} }`,
-  "}",
-  "jsonDiagram, yamlDiagram {",
-  `  node { FontName ${fontName}; BackgroundColor ${colors.mainBkg}; LineColor ${colors.primaryBorderColor} }`,
-  `  highlight { BackgroundColor ${colors.noteBkgColor} }`,
-  "}",
-  "</style>",
-];
+export const themeStyle = (fontName: string, p: DiagramPalette): string[] => {
+  const dark = p.scheme === "dark";
+  const [blue] = p.series;
+  return [
+    `skinparam defaultFontName ${fontName}`,
+    `skinparam defaultFontColor ${p.text}`,
+    "skinparam shadowing false",
+    `skinparam roundCorner ${RADIUS}`,
+    ...(dark ? [`skinparam backgroundColor ${p.paper}`, `skinparam SequenceLifeLineBackgroundColor ${p.paper}`] : []),
+    `skinparam ArrowColor ${p.edge}`,
+    `skinparam BorderColor ${p.stroke}`,
+    `skinparam ParticipantBackgroundColor ${p.paper}`,
+    `skinparam ParticipantBorderColor ${p.stroke}`,
+    `skinparam SequenceLifeLineBorderColor ${p.lifeline}`,
+    `skinparam ClassBackgroundColor ${p.paper}`,
+    `skinparam ActivityBackgroundColor ${p.paper}`,
+    `skinparam NoteBackgroundColor ${p.noteBg}`,
+    `skinparam NoteBorderColor ${p.noteLine}`,
+    "<style>",
+    "mindmapDiagram, wbsDiagram {",
+    `  node { BackgroundColor ${p.paper}; LineColor ${p.stroke} }`,
+    `  rootNode { BackgroundColor ${p.accent.fill}; LineColor ${p.accent.stroke} }`,
+    "}",
+    "ganttDiagram {",
+    `  task { BackgroundColor ${blue.fill}; LineColor ${blue.stroke} }`,
+    "}",
+    "jsonDiagram, yamlDiagram {",
+    `  node { FontName ${fontName}; BackgroundColor ${p.paper}; LineColor ${p.stroke} }`,
+    `  highlight { BackgroundColor ${p.noteBg} }`,
+    "}",
+    ...(dark ? darkStyle(p) : []),
+    "</style>",
+  ];
+};
 
-/** Lines `themeStyle` injects; the font name never changes the count. */
-export const THEME_STYLE_LENGTH = themeStyle("").length;
+/** The <style> blocks only the dark palette needs, each scoped to the diagram types that have the element. */
+const darkStyle = (p: DiagramPalette): string[] => [
+  "componentDiagram, usecaseDiagram, deploymentDiagram, stateDiagram, objectDiagram {",
+  `  element { BackGroundColor ${p.paper}; LineColor ${p.stroke}; FontColor ${p.text} }`,
+  "}",
+  "activityDiagram, stateDiagram {",
+  `  circle { BackGroundColor ${p.text}; LineColor ${p.text} }`,
+  "}",
+  `group { BackGroundColor ${p.groupBg}; LineColor ${p.groupLine} }`,
+  `groupHeader { BackGroundColor ${p.labelBg}; FontColor ${p.text} }`,
+  // The C/I letter on a class or interface icon sits on its light spot color.
+  `spot { FontColor ${p.onStrong} }`,
+  `legend { BackGroundColor ${p.labelBg}; FontColor ${p.text} }`,
+  "jsonDiagram, yamlDiagram {",
+  `  node { FontColor ${p.text} }`,
+  `  highlight { FontColor ${p.text} }`,
+  "}",
+];
 
 // Blocks that take skinparam and <style>. Others (dot, ditaa, regex, ebnf, creole, math, …) read their body as raw
 // content, where the style lines would break or show up in the diagram, so they keep PlantUML's own look.
@@ -55,14 +80,19 @@ const STYLED = new Set(["uml", "mindmap", "wbs", "gantt", "json", "yaml"]);
 const RAW_BODY =
   /^\s*(?:(?:salt|ditaa|math|latex|version|license|listfonts|listopeniconic|listsprites?|stdlib)\b(?!.*(?:-+>|<-+|:))|(?:strict\s+)?(?:di)?graph\b[^:]*\{|nwdiag\s*\{)/i;
 
-/**
- * The source lines with THEME_STYLE after the start line (see startLineIndex; styled blocks only), and that line's 0-based
- * index, or -1 when nothing was injected.
- */
-export function withThemeStyle(code: string, fontName: string = plantumlFontName()): { lines: string[]; start: number; keyword: string | null } {
+const THEME_DIRECTIVE = /^\s*!theme\b/i;
+
+/** The source lines with the theme style after the start line (see startLineIndex; styled blocks only), that line's 0-based
+ * index (-1 when nothing was injected), how many lines were injected, and the scheme the style is for.
+ * A block that picks its own `!theme` cannot take the dark style, so it is styled light even when dark was asked for. */
+export function withThemeStyle(
+  code: string,
+  scheme: DiagramScheme,
+  fontName: string = plantumlFontName(),
+): { lines: string[]; start: number; injected: number; keyword: string | null; scheme: DiagramScheme } {
   const lines = sourceLines(code);
   const { index: start, keyword } = startLine(lines);
-  const unstyled = { lines, start: -1, keyword };
+  const unstyled = { lines, start: -1, injected: 0, keyword, scheme: "light" } as const;
   if (keyword === null || !STYLED.has(keyword)) return unstyled;
   // An empty body must reach the engine as is, so it reports "Empty description" instead of drawing a blank diagram.
   // JSON and YAML bodies are data, so a line like 'name': app is not a ' comment there.
@@ -75,7 +105,10 @@ export function withThemeStyle(code: string, fontName: string = plantumlFontName
   if (keyword === "uml" && RAW_BODY.test(first)) {
     return unstyled;
   }
-  return { lines: [...lines.slice(0, start + 1), ...themeStyle(fontName), ...lines.slice(start + 1)], start, keyword };
+  const notComment = commentTracker();
+  const drawn = scheme === "dark" && lines.slice(start + 1).some((line) => !notComment(line) && THEME_DIRECTIVE.test(line)) ? "light" : scheme;
+  const style = themeStyle(fontName, PALETTES[drawn]);
+  return { lines: [...lines.slice(0, start + 1), ...style, ...lines.slice(start + 1)], start, injected: style.length, keyword, scheme: drawn };
 }
 
 const ERROR_MARKER = /^\[From .*\(line (\d+)\)\s*\]$/;
@@ -83,9 +116,9 @@ const ERROR_MARKER = /^\[From .*\(line (\d+)\)\s*\]$/;
 /**
  * PlantUML draws syntax errors as an SVG: a "PlantUML version …" banner, a "[From … (line N) ]" header (N counts the
  * lines it was given), the source, then the message in red. Returns the error and its source line, or null for a
- * normal diagram. `start` is the @start line's index when THEME_STYLE was injected after it, else -1.
+ * normal diagram. `start` is the @start line's index when the theme style (`injected` lines) was put after it, else -1.
  */
-export function parseErrorSvg(doc: Document, start: number): Diagnostic | null {
+export function parseErrorSvg(doc: Document, start: number, injected: number): Diagnostic | null {
   const texts = [...doc.querySelectorAll("text")];
   // Invalid @startjson/@startyaml data and engine crashes are drawn as ordinary SVGs with no line.
   const first = texts[0]?.textContent?.trim() ?? "";
@@ -107,7 +140,7 @@ export function parseErrorSvg(doc: Document, start: number): Diagnostic | null {
       .join(" ") || "PlantUML syntax error";
   const hint = /^cannot include\b/i.test(message) ? " (the PlantUML standard library and file includes are not available)" : "";
   // Lines after the @start line were shifted by the injected style; one inside the style points at the @start line.
-  const line = start < 0 || reported < start + 2 ? reported : Math.max(start + 1, reported - THEME_STYLE_LENGTH);
+  const line = start < 0 || reported < start + 2 ? reported : Math.max(start + 1, reported - injected);
   return { severity: "error", message: message + hint, from: { line } };
 }
 
@@ -121,25 +154,40 @@ export const BUSY_MESSAGE =
 // An engine call that timed out but is still running. The engine runs calls one at a time, so a new call would only
 // queue behind it; the next render waits for it here instead, so only the newest source reaches the engine.
 let slowCall: Promise<unknown> | null = null;
-let latestRequest = 0;
 let previousRender: Promise<unknown> = Promise.resolve();
-let latestResult: Promise<RenderOutcome> = Promise.resolve({ ok: false, diagnostics: [{ severity: "error", message: "" }] });
+
+/** One scheme's queue position: its newest request and that request's result. */
+type Lane = { latestRequest: number; latestResult: Promise<RenderOutcome> };
+const newLane = (): Lane => ({ latestRequest: 0, latestResult: Promise.resolve({ ok: false, diagnostics: [{ severity: "error", message: "" }] }) });
+const lanes: Record<DiagramScheme, Lane> = { light: newLane(), dark: newLane() };
 
 /**
- * Renders one at a time, so slow diagrams do not build a backlog in the engine's queue while the user types. A request
- * that a newer one replaced while it waited is not rendered; it resolves with the newer request's result, which may be
- * for another source. That is safe only because the one caller (useDiagramRender, the editor preview) drops results
- * of stale requests; a second caller (e.g. list thumbnails) needs its own queue or a separate "superseded" outcome.
+ * Renders one at a time, so slow diagrams do not build a backlog in the engine's queue while the user types. Two kinds of
+ * caller share the engine and `slowCall`:
+ * - The live preview (the default). A request that a newer one of the same scheme replaced while it waited is not
+ *   rendered; it resolves with that lane's newest result, which may be for another source, so the caller must drop
+ *   results of stale requests (useDiagramRender does). Each scheme has its own lane, so a request for one never replaces
+ *   a request for the other.
+ * - A one-off render (`options.oneOff`: an export, a redraw of an earlier source). It waits in the same queue, so the
+ *   engine stays serial, but it is never replaced, never replaces a lane request and does not touch its lane: it always
+ *   resolves with the result for its own source.
  */
-export function renderPlantuml(code: string): Promise<RenderOutcome> {
-  const request = ++latestRequest;
-  const isCurrent = () => request === latestRequest;
-  const run = previousRender.then(() => (isCurrent() ? renderNow(code, isCurrent) : null));
+export function renderPlantuml(code: string, scheme: DiagramScheme, options?: RenderOptions): Promise<RenderOutcome> {
+  if (options?.oneOff) {
+    const once = previousRender.then(() => renderNow(code, scheme, () => true));
+    previousRender = once.catch(() => undefined);
+    // Never replaced, so renderNow always has an outcome; the fallback only satisfies the type.
+    return once.then((outcome) => outcome ?? { ok: false, diagnostics: [{ severity: "error", message: "The PlantUML render was skipped." }] });
+  }
+  const lane = lanes[scheme];
+  const request = ++lane.latestRequest;
+  const isCurrent = () => request === lane.latestRequest;
+  const run = previousRender.then(() => (isCurrent() ? renderNow(code, scheme, isCurrent) : null));
   // A failed render must not stop the ones queued behind it.
   previousRender = run.catch(() => undefined);
   // Read when this request settles, so a replaced one gets the newest result (which never waits for this one).
-  const result = run.then((outcome) => outcome ?? latestResult);
-  latestResult = result;
+  const result = run.then((outcome) => outcome ?? lane.latestResult);
+  lane.latestResult = result;
   return result;
 }
 
@@ -187,7 +235,7 @@ async function callEngine(
 }
 
 /** Renders `code`, or returns null when a newer request replaced it before it reached the engine. */
-async function renderNow(code: string, isCurrent: () => boolean): Promise<RenderOutcome | null> {
+async function renderNow(code: string, scheme: DiagramScheme, isCurrent: () => boolean): Promise<RenderOutcome | null> {
   // The engine measures text with the page's canvas, so the diagram font must be loaded first (as for Mermaid); it
   // loads alongside the engine.
   const fontLoad = loadDiagramFont(code);
@@ -198,7 +246,7 @@ async function renderNow(code: string, isCurrent: () => boolean): Promise<Render
     console.error("Failed to load the PlantUML engine", error);
     return { ok: false, diagnostics: [{ severity: "error", message: "The PlantUML engine failed to load. Reload the app and try again." }] };
   }
-  const { lines, start, keyword } = withThemeStyle(code);
+  const { lines, start, injected, keyword, scheme: drawn } = withThemeStyle(code, scheme);
   await fontLoad;
   try {
     // Timed in callEngine, like Mermaid, so neither the engine download nor a wait for a slow call counts.
@@ -206,7 +254,7 @@ async function renderNow(code: string, isCurrent: () => boolean): Promise<Render
     if (result === null) return null;
     const { svg, ms } = result;
     const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
-    const error = parseErrorSvg(doc, start);
+    const error = parseErrorSvg(doc, start, injected);
     if (error) {
       console.error("PlantUML render failed", error.message);
       return { ok: false, diagnostics: [error] };
@@ -214,7 +262,7 @@ async function renderNow(code: string, isCurrent: () => boolean): Promise<Render
     // Like Mermaid's aria-roledescription, names the diagram type (from the @start keyword, which does not change while
     // the body is edited) so the preview refits only when the type changes.
     doc.documentElement.setAttribute("aria-roledescription", `plantuml-${keyword ?? "diagram"}`);
-    return { ok: true, svg: sanitizeSvg(doc), ms, diagnostics: [] };
+    return { ok: true, svg: sanitizeSvg(doc), ms, diagnostics: [], scheme: drawn };
   } catch (error) {
     // Engine failures (a crash, a diagram over the size limit, a timeout) come as an error message with no line.
     console.error("PlantUML render failed", error);

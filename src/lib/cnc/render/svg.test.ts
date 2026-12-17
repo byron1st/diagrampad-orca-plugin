@@ -6,10 +6,12 @@ import { loadElk } from "./elkLoader";
 import { buildElkGraph, isBindEdge } from "./graph";
 import { buildSvgDocument, labelAnchor } from "./svg";
 import { fonts, laidOutExample, measure, modelOf } from "./testSupport";
-import { BIND_DASH, COLORS, DASHES } from "./theme";
+import { BIND_DASH, DASHES, cncColors } from "./theme";
+
+const COLORS = cncColors("light");
 
 const { model, layout } = await laidOutExample();
-const svg = sanitizeSvg(buildSvgDocument(model, layout, fonts));
+const svg = sanitizeSvg(buildSvgDocument(model, layout, fonts, "light"));
 const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
 
 const group = (id: string): Element => {
@@ -54,7 +56,7 @@ test("junction dots, binding lines and styles", () => {
 // A port label sits on the owner's outer side; its text reads away from the node.
 test("a west-side port label ends left of its port, an east-side one starts right of it", async () => {
   const m = modelOf("connector K { role a initiator  role b responder }\ncomponent T\nA : T { port out }\nB : T { port in }\nK1 : K\nattach A.out -- K1.a\nattach B.in -- K1.b");
-  const out = new DOMParser().parseFromString(sanitizeSvg(buildSvgDocument(m, await (await loadElk()).layout(buildElkGraph(m, measure)), fonts)), "image/svg+xml");
+  const out = new DOMParser().parseFromString(sanitizeSvg(buildSvgDocument(m, await (await loadElk()).layout(buildElkGraph(m, measure)), fonts, "light")), "image/svg+xml");
   const at = (id: string) => {
     const g = out.querySelector(`g[data-id="${id}"]`);
     const symbol = g?.querySelector("rect, circle");
@@ -90,7 +92,7 @@ test("tooltips hold name, desc, caption and the props that are set", () => {
 test("a negative strokeWidth is drawn as 0, and a newline in a label folds into one line (the tooltip keeps it)", async () => {
   const source = `component Odd { styles { strokeWidth: -2 } }\nA : Odd "one\\ntwo" { port p }`;
   const m = modelOf(source);
-  const out = new DOMParser().parseFromString(sanitizeSvg(buildSvgDocument(m, await (await loadElk()).layout(buildElkGraph(m, measure)), fonts)), "image/svg+xml");
+  const out = new DOMParser().parseFromString(sanitizeSvg(buildSvgDocument(m, await (await loadElk()).layout(buildElkGraph(m, measure)), fonts, "light")), "image/svg+xml");
   expect(out.querySelector('g[data-id="A"] rect')?.getAttribute("stroke-width")).toBe("0");
   expect(out.querySelector('g[data-id="A"] text')?.textContent).toBe("one two");
   expect(out.querySelector('g[data-id="A"] > title')?.textContent).toBe("one\ntwo");

@@ -1,4 +1,7 @@
 import { svgToPng, type PreparedPng } from "./export";
+import type { DiagramSyntax } from "./syntax";
+
+export type ExportFormat = "svg" | "png";
 
 /** What the host's save dialog takes; mirrors Orca `files.saveAs`. */
 export type SaveRequest = { suggestedName: string; mimeType: string; data: string | ArrayBuffer };
@@ -41,6 +44,16 @@ export function saveSvg(svg: string, suggestedName: string, saveAs: SaveAs, repo
     return Promise.resolve(null);
   }
   return reportResult(saveAs(request), "Failed to export SVG.", report);
+}
+
+/** A light render for an export failed; the message is the engine's own (a PlantUML timeout or busy engine included). */
+export class LightRenderError extends Error {}
+
+/** Exports are always light. Draws `source` in the light scheme again when the preview shows a dark render. A one-off render: the preview's own renders must not replace it, nor it them. */
+export async function renderLightSvg(syntax: Pick<DiagramSyntax, "render">, source: string): Promise<string> {
+  const outcome = await syntax.render(source, "light", { oneOff: true });
+  if (outcome.ok) return outcome.svg;
+  throw new LightRenderError(outcome.diagnostics.find((d) => d.severity === "error")?.message ?? "The diagram could not be rendered.");
 }
 
 /**

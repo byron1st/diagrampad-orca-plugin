@@ -153,7 +153,7 @@ test("cnc: PNG export prepares first, then saves cnc.png on the Save click", asy
   await expect(previewSvg(page)).toBeVisible({ timeout: 5000 });
   await page.getByRole("button", { name: "Export" }).click();
   await page.getByRole("menuitem", { name: /PNG image/ }).click();
-  const save = page.locator(".png-bar").getByRole("button", { name: "Save" });
+  const save = page.locator(".export-bar").getByRole("button", { name: "Save" });
   await expect(save).toBeVisible({ timeout: 5000 });
   expect(await page.evaluate(() => window.__diagramPadDev?.saved.length)).toBe(0);
   await save.click();

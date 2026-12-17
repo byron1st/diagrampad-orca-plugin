@@ -14,11 +14,11 @@ const EMPTY_SOURCES = {
 
 describe.each(Object.entries(EMPTY_SOURCES))("a source with no instances: %s", (_name, source) => {
   test("never throws", async () => {
-    await expect(renderCncWith(source, deps)).resolves.toBeDefined();
+    await expect(renderCncWith(source, "light", deps)).resolves.toBeDefined();
   });
 
   test("answers ok with a blank, exportable SVG", async () => {
-    const out = await renderCncWith(source, deps);
+    const out = await renderCncWith(source, "light", deps);
     if (!out.ok) throw new Error(JSON.stringify(out.diagnostics));
     expectExportable(out.svg);
     expect(out.diagnostics).toEqual([]);

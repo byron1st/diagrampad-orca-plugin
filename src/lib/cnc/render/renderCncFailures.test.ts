@@ -24,7 +24,7 @@ const withElk = (elk: ELK): CncRenderDeps => ({ ...deps, loadElk: async () => el
 
 /** The one diagnostic of a failed render: an error with a message and no position at all, starting with the stable prefix. */
 async function failure(d: CncRenderDeps): Promise<string> {
-  const out = await renderCncWith(SOURCE, d);
+  const out = await renderCncWith(SOURCE, "light", d);
   if (out.ok) throw new Error("expected a failure");
   expect(out.diagnostics).toHaveLength(1);
   const [only] = out.diagnostics;
@@ -54,7 +54,7 @@ describe("layout failures", () => {
   test("a layout that places the nodes but routes no edge is reported", async () => {
     const source = "connector K { role a initiator  role b responder }\ncomponent T\nA : T { port p }\nK1 : K\nattach A.p -- K1.a";
     const real = await loadElk();
-    const out = await renderCncWith(source, withElk(elkWith(async (graph) => {
+    const out = await renderCncWith(source, "light", withElk(elkWith(async (graph) => {
       const placed = await real.layout(graph);
       for (const edge of placed.edges ?? []) delete edge.sections;
       return placed;
@@ -65,7 +65,7 @@ describe("layout failures", () => {
 
   test("the parser's warnings stay in front of the layout error", async () => {
     const source = "connector K { role a initiator [1..*]  role b responder }\ncomponent T\nA : T { port p }\nK1 : K\nattach A.p -- K1.b";
-    const out = await renderCncWith(source, withElk(elkWith(() => Promise.reject(new Error("boom")))));
+    const out = await renderCncWith(source, "light", withElk(elkWith(() => Promise.reject(new Error("boom")))));
     if (out.ok) throw new Error("expected a failure");
     expect(out.diagnostics.map((d) => [d.severity, d.code])).toEqual([["warning", "W_MULT_MIN"], ["error", undefined]]);
     expect(out.diagnostics[1].message).toBe(`${FAILURE_PREFIX}boom`);
@@ -73,7 +73,7 @@ describe("layout failures", () => {
 
   test("a source with parse errors returns its diagnostics without waiting for fonts", async () => {
     const loadFonts = vi.fn(async () => {});
-    const out = await renderCncWith("A : Missing", { ...deps, loadFonts });
+    const out = await renderCncWith("A : Missing", "light", { ...deps, loadFonts });
     expect(out.ok).toBe(false);
     expect(loadFonts).not.toHaveBeenCalled();
   });
@@ -81,7 +81,7 @@ describe("layout failures", () => {
   test("the fonts are awaited before measuring, and the time they take counts in ms", async () => {
     const order: string[] = [];
     const measured = vi.fn((...args: Parameters<typeof deps.measure>) => (order.push("measure"), deps.measure(...args)));
-    const out = await renderCncWith(SOURCE, {
+    const out = await renderCncWith(SOURCE, "light", {
       ...deps,
       measure: measured,
       loadFonts: async () => {
@@ -100,7 +100,7 @@ describe("layout failures", () => {
 
   test("the loader is not asked again for a source that fails to parse, and a parse error is not logged", async () => {
     const load = vi.fn(deps.loadElk);
-    const out = await renderCncWith("A : Missing", { ...deps, loadElk: load });
+    const out = await renderCncWith("A : Missing", "light", { ...deps, loadElk: load });
     expect(out.ok).toBe(false);
     expect(load).not.toHaveBeenCalled();
     expect(log).not.toHaveBeenCalled();
@@ -116,7 +116,7 @@ describe("loader failures", () => {
     };
     expect(await failure(flaky)).toBe("chunk failed");
     expect(log).toHaveBeenCalledTimes(1);
-    const second = await renderCncWith(SOURCE, flaky);
+    const second = await renderCncWith(SOURCE, "light", flaky);
     expect(second).toMatchObject({ ok: true, diagnostics: [] });
     if (second.ok) expectExportable(second.svg);
     expect(attempts).toBe(2);
@@ -145,7 +145,7 @@ describe("measurer failures", () => {
 
   test("a model with nothing to measure never touches the measurer", async () => {
     const measure = vi.fn(deps.measure);
-    await renderCncWith("", { ...deps, measure });
+    await renderCncWith("", "light", { ...deps, measure });
     expect(measure).not.toHaveBeenCalled();
   });
 });
@@ -158,7 +158,7 @@ describe("renderCnc in the browser configuration", () => {
   test("without a canvas 2D context (jsdom) it reports one error and does not fall back to guessed sizes", async () => {
     vi.stubGlobal("OffscreenCanvas", undefined);
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-    const out = await renderCnc(SOURCE);
+    const out = await renderCnc(SOURCE, "light");
     expect(out).toStrictEqual({ ok: false, diagnostics: [{ severity: "error", message: expect.stringContaining("Canvas 2D context is unavailable") }] });
     expect(log).toHaveBeenCalledTimes(1);
   });
@@ -175,7 +175,7 @@ describe("renderCnc in the browser configuration", () => {
       };
       vi.stubGlobal("OffscreenCanvas", undefined);
       vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
-      const out = await renderCnc(SOURCE);
+      const out = await renderCnc(SOURCE, "light");
       if (!out.ok) throw new Error(JSON.stringify(out.diagnostics));
       expectExportable(out.svg);
       expect(out.diagnostics).toEqual([]);
