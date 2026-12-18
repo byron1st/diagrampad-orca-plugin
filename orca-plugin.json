@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "diagrampad",
   "name": "DiagramPad",
-  "version": "0.2.3",
+  "version": "0.2.6",
   "description": "Mermaid, PlantUML and C&C diagram editing with a live preview, render errors and SVG/PNG export, for .mmd, .puml, .cnc and diagram blocks in Markdown files.",
   "author": {
     "name": "byron1st",

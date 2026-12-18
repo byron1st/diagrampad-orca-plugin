@@ -1,6 +1,6 @@
 {
   "name": "diagrampad-orca",
-  "version": "0.2.3",
+  "version": "0.2.6",
   "private": true,
   "description": "DiagramPad Mermaid/PlantUML custom editors for Orca",
   "license": "MIT",
