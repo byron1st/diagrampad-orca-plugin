@@ -1,11 +1,11 @@
 import type { ElkExtendedEdge, ElkNode, ElkPoint } from "elkjs/lib/elk-api";
 import { expect, test } from "vitest";
-import { pngSize } from "../../export";
+import { pngSize, prepareSvg } from "../../export";
 import { sanitizeSvg } from "../../sanitizeSvg";
 import { loadElk } from "./elkLoader";
 import { buildElkGraph, isBindEdge } from "./graph";
 import { buildSvgDocument, labelAnchor } from "./svg";
-import { fonts, laidOutExample, measure, modelOf } from "./testSupport";
+import { fonts, laidOutExample, measure, modelOf, renderOk } from "./testSupport";
 import { BIND_DASH, DASHES, cncColors } from "./theme";
 
 const COLORS = cncColors("light");
@@ -21,11 +21,14 @@ const group = (id: string): Element => {
 };
 const texts = (el: ParentNode): string[] => [...el.querySelectorAll("text")].map((t) => t.textContent ?? "");
 const tip = (id: string): string => group(id).querySelector(":scope > title")?.textContent ?? "";
+const headers = (d: Document): Element[] => [...d.querySelectorAll("g.cnc-composite-title")];
 
 // AC-3
 test("component, composite and connector texts", () => {
   expect(texts(group("WebClient"))).toEqual(["Web Client", "«spa»"]);
-  expect(texts(group("OrderSvc"))).toEqual(["Order Service«service»"]);
+  // A composite's header is in a group of its own; the box group holds no text.
+  expect(texts(group("OrderSvc"))).toEqual([]);
+  expect(headers(doc).map(texts)).toEqual([["Order Service«service»"]]);
   expect(texts(group("C6"))).toEqual(["C6 · Event Bus"]);
   expect(texts(group("C6.publisher"))).toEqual(["publisher ×2"]);
   expect(texts(group("OrderSvc/OrderCore.db"))).toEqual(["db"]);
@@ -51,6 +54,28 @@ test("junction dots, binding lines and styles", () => {
   expect(line("WebClient.api--C1.client")?.getAttribute("stroke")).toBe(COLORS.muted);
   // Port and role symbols keep the notation's colors whatever the type says.
   expect(group("OrderDB.sql").querySelector("rect")?.getAttribute("fill")).toBe(COLORS.border);
+});
+
+// The DOWN layout of the example runs binding lines through the composite's header line.
+test("a composite's header is drawn after the lines, outlined in the box's color, with the box's tooltip", () => {
+  const [header] = headers(doc);
+  const lines = doc.querySelector("g.cnc-edges");
+  expect(lines && lines.compareDocumentPosition(header) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const text = header.querySelector("text");
+  expect(text?.getAttribute("stroke")).toBe(group("OrderSvc").querySelector("rect")?.getAttribute("fill"));
+  expect(text?.getAttribute("paint-order")).toBe("stroke");
+  expect(Number(text?.getAttribute("stroke-width"))).toBeGreaterThan(0);
+  expect(header.querySelector(":scope > title")?.textContent).toBe(tip("OrderSvc"));
+  expect(header.hasAttribute("data-id")).toBe(false);
+  // The export path keeps the outline.
+  expect(prepareSvg(svg).xml).toContain('paint-order="stroke"');
+});
+
+test("a composite type's fill colors the outline too, and nested composites each get a header", async () => {
+  const source = 'component Tinted "tinted" { styles { fill: "#E8F0FE" } }\ncomponent T\nOuter : Tinted { Inner : T { Leaf : T } }';
+  const { doc: out } = await renderOk(source);
+  expect(headers(out).map(texts)).toEqual([["Outer«tinted»"], ["Inner«T»"]]);
+  expect(headers(out).map((g) => g.querySelector("text")?.getAttribute("stroke"))).toEqual(["#E8F0FE", COLORS.composite]);
 });
 
 // A port label sits on the owner's outer side; its text reads away from the node.

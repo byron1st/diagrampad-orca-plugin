@@ -6,7 +6,8 @@ import { parseCnc } from "../parse";
 import type { CncModel } from "../model";
 import { EXAMPLE } from "../testSupport";
 import { loadElk } from "./elkLoader";
-import { buildElkGraph, isBindEdge } from "./graph";
+import { isBindEdge } from "./graph";
+import { layoutCnc } from "./layout";
 import type { Measure } from "./measure";
 import { renderCncWith, type CncRenderDeps } from "./renderCnc";
 import type { Fonts } from "./theme";
@@ -21,11 +22,10 @@ export function modelOf(source: string): CncModel {
   return model;
 }
 
-/** The DSL chapter 2 example, parsed, and laid out by the real elkjs (it runs in jsdom and node). */
+/** The DSL chapter 2 example, parsed, and laid out as the renderer does it, by the real elkjs (it runs in jsdom and node). */
 export async function laidOutExample(): Promise<{ model: CncModel; layout: ElkNode }> {
   const model = modelOf(EXAMPLE);
-  // elkjs fills the graph it is given in place, so tests that read the input graph build their own.
-  return { model, layout: await (await loadElk()).layout(buildElkGraph(model, measure)) };
+  return { model, layout: await layoutCnc(model, measure, loadElk) };
 }
 
 export const deps: CncRenderDeps = { measure, fonts, loadElk };

@@ -61,6 +61,8 @@ function tooltip(name: string, desc: string | null, caption: string | null, prop
   return xmlSafe(lines.join("\n"));
 }
 
+const componentTip = (c: CncComponent): string => tooltip(c.title, c.desc, c.caption, c.props);
+
 function borderOf(style: CncStyle, fallbackStroke: string): Attrs {
   return {
     stroke: style.stroke ?? fallbackStroke,
@@ -138,18 +140,17 @@ class Drawing {
     return b;
   }
 
-  /** Component box (title and stereotype centered) or composite (header at the top left, children inside). */
+  private compositeFill(c: CncComponent): string {
+    return c.style.fill ?? this.colors.composite;
+  }
+
+  /** Component box (title and stereotype centered) or composite (children inside; `compositeTitles` draws its header). */
   component(parent: Element, c: CncComponent): void {
     const b = this.shape(c.id);
-    const g = this.group(parent, c.children.length > 0 ? "composite" : "component", c.id, tooltip(c.title, c.desc, c.caption, c.props));
+    const g = this.group(parent, c.children.length > 0 ? "composite" : "component", c.id, componentTip(c));
     const { title, stereotype } = componentText(c);
     if (c.children.length > 0) {
-      this.rect(g, b, SIZES.radius.composite, c.style.fill ?? this.colors.composite, c.style);
-      const header = this.text(g, title, TEXT.title, b.x + SIZES.compositePadding.side / 2, b.y + SIZES.compositeTitleBaseline, this.colors.ink, "start");
-      if (stereotype !== null) {
-        const { font, size, weight } = TEXT.stereotype;
-        this.el(header, "tspan", { dx: SIZES.headerGap, "font-family": this.fonts[font], "font-size": size, "font-weight": weight, fill: this.colors.muted }, stereotype);
-      }
+      this.rect(g, b, SIZES.radius.composite, this.compositeFill(c), c.style);
       return;
     }
     this.rect(g, b, SIZES.radius.component, c.style.fill ?? this.colors.paper, c.style);
@@ -210,6 +211,29 @@ class Drawing {
     }
   }
 
+  /**
+   * Each composite's header line, at the top left of its box. Drawn after the lines, outlined in the box's color, so a
+   * line passing through it does not cover the letters. It repeats the box's tooltip, which the header would hide.
+   */
+  compositeTitles(parent: Element, nodes: readonly CncNode[]): void {
+    for (const c of nodes) {
+      if (c.kind !== "component" || c.children.length === 0) continue;
+      const b = this.shape(c.id);
+      const g = this.el(parent, "g", { class: "cnc-composite-title" });
+      this.el(g, "title", {}, componentTip(c));
+      const { title, stereotype } = componentText(c);
+      const header = this.text(g, title, TEXT.title, b.x + SIZES.compositePadding.side / 2, b.y + SIZES.compositeTitleBaseline, this.colors.ink, "start");
+      // `paint-order` puts the outline behind the fill; a viewer that ignores it draws the outline over the letters.
+      const halo = { stroke: this.compositeFill(c), "stroke-width": SIZES.titleHalo, "stroke-linejoin": "round", "paint-order": "stroke" };
+      for (const [key, value] of Object.entries(halo)) header.setAttribute(key, String(value));
+      if (stereotype !== null) {
+        const { font, size, weight } = TEXT.stereotype;
+        this.el(header, "tspan", { dx: SIZES.headerGap, "font-family": this.fonts[font], "font-size": size, "font-weight": weight, fill: this.colors.muted }, stereotype);
+      }
+      this.compositeTitles(parent, c.children);
+    }
+  }
+
   /** A path through every section of the edge, and a dot at each junction point. */
   edge(parent: Element, edge: ElkExtendedEdge, border: Attrs): void {
     const sections = edge.sections ?? [];
@@ -229,8 +253,8 @@ class Drawing {
 }
 
 /**
- * Draws the laid-out model in the current notation. `layout` is the ELK result of `buildElkGraph` with ROOT
- * coordinates. Returns an unsanitized SVG document: the caller passes it through `sanitizeSvg`.
+ * Draws the laid-out model in the current notation. `layout` is the ELK result of `buildElkGraph` (either
+ * direction) with ROOT coordinates. Returns an unsanitized SVG document: the caller passes it through `sanitizeSvg`.
  */
 export function buildSvgDocument(model: CncModel, layout: ElkNode, fonts: Fonts, scheme: DiagramScheme): Document {
   const drawing = new Drawing(fonts, collect(layout, { shapes: new Map(), ports: new Map(), owners: new Map(), edges: [] }), cncColors(scheme));
@@ -247,6 +271,7 @@ export function buildSvgDocument(model: CncModel, layout: ElkNode, fonts: Fonts,
       : borderOf(lineStyles.get(edge.id ?? "") ?? {}, colors.muted);
     drawing.edge(lines, edge, border);
   }
+  drawing.compositeTitles(content, model.children);
   drawing.ports(content, model.children);
 
   // An empty model (no instances) draws nothing: keep a blank paper of margins only, with a usable viewBox.

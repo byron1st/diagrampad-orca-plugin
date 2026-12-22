@@ -1,0 +1,1 @@
+import{t as e}from"./start-N2n9pG9S.js";e(`cnc`);
