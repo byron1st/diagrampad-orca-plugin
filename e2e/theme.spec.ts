@@ -78,6 +78,18 @@ test("a PlantUML block with its own !theme stays on white paper in a dark frame"
   await expect.poll(() => paper(page)).toBe(LIGHT_PAPER);
 });
 
+test("PlantUML participant figures are drawn in the dark stroke color", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  const kinds = ["actor", "boundary", "control", "entity", "database", "queue", "collections"];
+  await openEditor(page, "plantuml", { text: `@startuml\n${kinds.map((kind, i) => `${kind} P${i}`).join("\n")}\nP0 -> P1: Hi\n@enduml\n` });
+  await expect(previewSvg(page)).toBeVisible({ timeout: 10000 });
+  await expect.poll(() => paper(page)).toBe(DARK_PAPER);
+  // #181818 is PlantUML's own line color, invisible on the dark paper.
+  const strokes = await previewSvg(page).locator("path, ellipse, line, rect").evaluateAll((shapes) => shapes.map((el) => getComputedStyle(el).stroke));
+  expect(strokes).toContain("rgb(212, 212, 216)");
+  expect(strokes).not.toContain("rgb(24, 24, 24)");
+});
+
 test("a theme change while the code has an error redraws the last valid render and keeps the banner", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await openEditor(page, "mermaid", { text: "flowchart TD\n  A --> B\n" });

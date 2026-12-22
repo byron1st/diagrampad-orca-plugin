@@ -40,8 +40,11 @@ function thirdPartyNotices(rootCopy: string): Plugin {
           const pj = join(m[1], 'package.json')
           if (!existsSync(pj)) continue
           const pkg = JSON.parse(readFileSync(pj, 'utf8'))
-          const file = readdirSync(m[1]).find((f) => /^(licen[sc]e|copying|notice)(\.|$)/i.test(f))
-          const text = file ? readFileSync(join(m[1], file), 'utf8').trim() : '(no license file shipped; see the package repository)'
+          const files = readdirSync(m[1])
+          const file = files.find((f) => /^(licen[sc]e|copying|notice)(\.|$)/i.test(f))
+          let text = file ? readFileSync(join(m[1], file), 'utf8').trim() : '(no license file shipped; see the package repository)'
+          // Code a package bundles from others (plugin-math's MathJax, say) is covered by its own notices file.
+          if (files.includes('THIRD_PARTY_NOTICES')) text += `\n\n${readFileSync(join(m[1], 'THIRD_PARTY_NOTICES'), 'utf8').trim()}`
           let license = licenseOf(pkg)
           // Some packages omit the manifest field; fall back to the license text header.
           if (license === 'UNKNOWN' && /^\s*(The )?MIT License/i.test(text)) license = 'MIT'

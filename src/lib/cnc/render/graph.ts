@@ -4,13 +4,25 @@ import { componentText, connectorText, portText, roleText } from "./labels";
 import type { Measure } from "./measure";
 import { SIZES, TEXT, labelHeight } from "./theme";
 
-/** DSL 7 "ELK input": fixed, not set by the DSL. */
+/** Which way the graph flows. `layoutCnc` picks it from the result; the DSL cannot set it. */
+export type Direction = "RIGHT" | "DOWN";
+
+/**
+ * A cycle nothing enters from outside starts at its first declared instance (the default `GREEDY` breaks ties at random).
+ * A root option does not reach inside a composite, so each composite node carries it too.
+ */
+const CYCLE_BREAKING: LayoutOptions = { "elk.layered.cycleBreaking.strategy": "DEPTH_FIRST" };
+
+/** DSL 7 "ELK input": not set by the DSL. All fixed except the direction, which is the default here. */
 export const ROOT_OPTIONS: LayoutOptions = {
   "elk.algorithm": "layered",
   "elk.direction": "RIGHT",
   "elk.edgeRouting": "ORTHOGONAL",
   "elk.hierarchyHandling": "INCLUDE_CHILDREN",
   "elk.portConstraints": "FREE",
+  ...CYCLE_BREAKING,
+  // The paper's margin, so the root's size is the drawing's size and its aspect ratio can be judged from it.
+  "elk.padding": `[top=${SIZES.margin},left=${SIZES.margin},bottom=${SIZES.margin},right=${SIZES.margin}]`,
   // Absolute coordinates for every shape and edge, so the drawing needs no parent offsets.
   "json.shapeCoords": "ROOT",
   "json.edgeCoords": "ROOT",
@@ -96,7 +108,7 @@ function leafSize(width: number, height: number): LayoutOptions {
   };
 }
 
-function componentNode(c: CncComponent, outside: readonly CncAttachment[], roles: Map<string, Role>, measure: Measure): ElkNode {
+function componentNode(c: CncComponent, outside: readonly CncAttachment[], roles: Map<string, Role>, measure: Measure, direction: Direction): ElkNode {
   const node: ElkNode = { id: c.id, ports: ports(c, measure), layoutOptions: { "elk.portLabels.placement": "OUTSIDE" } };
   const { title, stereotype } = componentText(c);
   if (c.children.length === 0) {
@@ -106,13 +118,16 @@ function componentNode(c: CncComponent, outside: readonly CncAttachment[], roles
   }
   const { top, side, bottom } = SIZES.compositePadding;
   const header = measure(title, TEXT.title) + (stereotype ? SIZES.headerGap + measure(stereotype, TEXT.stereotype) : 0);
+  const minWidth = Math.ceil(header) + 2 * side;
   node.layoutOptions = {
     ...node.layoutOptions,
+    ...CYCLE_BREAKING,
     "elk.padding": `[top=${top},left=${side},bottom=${bottom},right=${side}]`,
     "elk.nodeSize.constraints": "MINIMUM_SIZE",
-    "elk.nodeSize.minimum": `(${Math.ceil(header) + 2 * side}, 0)`,
+    // elkjs 0.12.2 reads a compound node's minimum as (height, width) when it runs DOWN; leaf minimums and paddings are read as written.
+    "elk.nodeSize.minimum": direction === "DOWN" ? `(0, ${minWidth})` : `(${minWidth}, 0)`,
   };
-  node.children = c.children.map((child) => nodeOf(child, c.attachments, roles, measure));
+  node.children = c.children.map((child) => nodeOf(child, c.attachments, roles, measure, direction));
   node.edges = [...c.attachments.map((a) => attachmentEdge(a, roles)), ...c.bindings.map((b) => bindingEdge(b, outside, c.attachments, roles))];
   return node;
 }
@@ -123,8 +138,8 @@ function connectorNode(c: CncConnector, measure: Measure): ElkNode {
 }
 
 /** `scope` holds the attachments of the scope that contains this node (a composite's bind needs the outer port's attachments). */
-function nodeOf(node: CncNode, scope: readonly CncAttachment[], roles: Map<string, Role>, measure: Measure): ElkNode {
-  return node.kind === "component" ? componentNode(node, scope, roles, measure) : connectorNode(node, measure);
+function nodeOf(node: CncNode, scope: readonly CncAttachment[], roles: Map<string, Role>, measure: Measure, direction: Direction): ElkNode {
+  return node.kind === "component" ? componentNode(node, scope, roles, measure, direction) : connectorNode(node, measure);
 }
 
 /**
@@ -132,12 +147,12 @@ function nodeOf(node: CncNode, scope: readonly CncAttachment[], roles: Map<strin
  * ports of their owner, attachments and binds are edges. An attachment sits in the edge list of the scope that
  * declares it, a bind in its composite's own list.
  */
-export function buildElkGraph(model: CncModel, measure: Measure): ElkNode {
+export function buildElkGraph(model: CncModel, measure: Measure, direction: Direction = "RIGHT"): ElkNode {
   const roles = roleIndex(model.children, new Map());
   return {
     id: "root",
-    layoutOptions: { ...ROOT_OPTIONS },
-    children: model.children.map((n) => nodeOf(n, model.attachments, roles, measure)),
+    layoutOptions: { ...ROOT_OPTIONS, "elk.direction": direction },
+    children: model.children.map((n) => nodeOf(n, model.attachments, roles, measure, direction)),
     edges: model.attachments.map((a) => attachmentEdge(a, roles)),
   };
 }

@@ -16,12 +16,12 @@ test("without Orca variables the fonts fall back to names only", () => {
 test("the mono font comes from --orca-font-mono, cleaned of characters that could end a declaration", () => {
   document.documentElement.style.setProperty("--orca-font-mono", '"JetBrains Mono", ui-monospace');
   expect(cncFonts().mono).toBe('"JetBrains Mono", ui-monospace');
-  document.documentElement.style.setProperty("--orca-font-mono", "Menlo; } <b>x</b> {");
+  document.documentElement.style.setProperty("--orca-font-mono", "Menlo {;} <b>x</b>");
   expect(cncFonts().mono).toBe("Menlo  bx/b");
 });
 
 test("a mono variable that is empty after cleaning uses the fallback", () => {
-  document.documentElement.style.setProperty("--orca-font-mono", " ;{}<> ");
+  document.documentElement.style.setProperty("--orca-font-mono", " {;}<> ");
   expect(cncFonts().mono).toBe("ui-monospace, monospace");
 });
 

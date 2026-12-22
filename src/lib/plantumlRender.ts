@@ -57,6 +57,10 @@ const darkStyle = (p: DiagramPalette): string[] => [
   "componentDiagram, usecaseDiagram, deploymentDiagram, stateDiagram, objectDiagram {",
   `  element { BackGroundColor ${p.paper}; LineColor ${p.stroke}; FontColor ${p.text} }`,
   "}",
+  // Participants drawn as a figure instead of a box (skinparam Participant* covers only the box).
+  "sequenceDiagram {",
+  `  actor, boundary, control, entity, database, queue, collections { BackGroundColor ${p.paper}; LineColor ${p.stroke} }`,
+  "}",
   "activityDiagram, stateDiagram {",
   `  circle { BackGroundColor ${p.text}; LineColor ${p.text} }`,
   "}",

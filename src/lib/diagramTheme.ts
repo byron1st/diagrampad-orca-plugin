@@ -1,7 +1,7 @@
 // Colors are the Workbench design system's dg-* tokens (see diagramTheme.test.ts).
-// DiagramPad diagram look & feel — Mermaid v12 config (verified on mermaid@12.2.0 and 12.3.0).
+// DiagramPad diagram look & feel — Mermaid v13 config (verified on mermaid@13.0.0).
 import type { MermaidConfig } from 'mermaid';
-// Public API only: theme/look + themeVariables + per-diagram-type config. No themeCSS.
+// Public API only: theme + themeVariables + per-diagram-type config. No themeCSS.
 // Users can still override per diagram with front matter / %%{init}%% (which win over initialize()).
 
 /** The two looks a diagram can be drawn in; the file text is never changed for either. */
@@ -304,7 +304,6 @@ export function diagramPadConfig(scheme: DiagramScheme): MermaidConfig {
     securityLevel: 'strict',
     suppressErrorRendering: true, // the app shows its own error banner + last valid render
     theme: 'base',
-    look: 'neo',
     fontFamily: font,
     fontSize: 14,
     themeVariables: themeVariables(PALETTES[scheme]),
@@ -315,11 +314,8 @@ export function diagramPadConfig(scheme: DiagramScheme): MermaidConfig {
   };
 }
 
-// Hand-drawn switch: same theme, different look.
-export const diagramPadHandDrawnConfig = (scheme: DiagramScheme): MermaidConfig => ({ ...diagramPadConfig(scheme), look: 'handDrawn', handDrawnSeed: 7 });
-
 // Decisions (v1):
-// - No layout key: flowchart follows Mermaid 12's default (ELK); mindmap keeps its own layout.
+// - No layout key: every diagram type follows Mermaid's default layout.
 // - Front matter / %%{init}%% overrides are allowed; this config is a default, not a lock.
 // - Node colors are the author's classDef, except five built-in classes (accent, success, warning, danger, muted) that
 //   flowchart, classDiagram and stateDiagram nodes can use without a classDef: builtinClasses.ts adds a `classDef` per used

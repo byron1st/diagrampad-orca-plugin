@@ -1,7 +1,7 @@
 # DiagramPad for Orca
 
 Orca custom-editor plugin that brings DiagramPad's Mermaid/PlantUML/C&C editing (CodeMirror editor, live preview, render errors, SVG/PNG export) to `.mmd`, `.puml`, `.cnc`, and diagram fences in `.md` files.
-Stack: TypeScript (strict), React 19, Vite 8 multi-entry build, CodeMirror 6, `mermaid` 12.2.0, `@plantuml/core` 1.2026.10, `elkjs` 0.12.2, pnpm 12.29.0, Node 26.
+Stack: TypeScript (strict), React 19, Vite 8 multi-entry build, CodeMirror 6, `mermaid` 13.0.0 (with `@mermaid-js/plugin-hand-drawn` and `plugin-math` 13.0.0), `@plantuml/core` 1.2026.10, `elkjs` 0.12.2, pnpm 12.29.0, Node 26.
 
 ## Key Requirements
 

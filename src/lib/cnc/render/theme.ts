@@ -45,6 +45,8 @@ export const SIZES = {
   /** Free space between two ports of one side, beyond their labels. */
   portGap: 4,
   stroke: 1.5,
+  /** Width of the outline in the box's color around a composite's header letters; half of it shows outside a glyph. */
+  titleHalo: 6,
   junction: 8,
   /** Space around the graph in the SVG. */
   margin: 24,
