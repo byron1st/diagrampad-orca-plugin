@@ -31,7 +31,7 @@ type Props = {
 
 const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
-function RenderStatusText({ status, ms, errors, warnings }: { status: RenderStatus; ms: number | null; errors: number; warnings: number }) {
+function RenderStatusText({ status, ms, errors, warnings }: { status: RenderStatus; ms: number | null; errors: number; warnings: readonly Diagnostic[] }) {
   if (status === "rendering")
     return (
       <span className="status-item">
@@ -39,7 +39,12 @@ function RenderStatusText({ status, ms, errors, warnings }: { status: RenderStat
         Rendering…
       </span>
     );
-  const warningText = warnings > 0 && <span className="status-item status-warning">{plural(warnings, "warning")}</span>;
+  // Warnings have no banner, so their messages are the count's tooltip.
+  const warningText = warnings.length > 0 && (
+    <span className="status-item status-warning" title={warnings.map((w) => w.message).join("\n")}>
+      {plural(warnings.length, "warning")}
+    </span>
+  );
   if (status === "error")
     return (
       <>
@@ -137,7 +142,7 @@ export default function EditorPane({
         </div>
       )}
       <div className="status-bar">
-        <RenderStatusText status={status} ms={ms} errors={errors.length} warnings={diagnostics.length - errors.length} />
+        <RenderStatusText status={status} ms={ms} errors={errors.length} warnings={diagnostics.filter((d) => d.severity === "warning")} />
         <span>
           Ln {cursor.line}, Col {cursor.column}
         </span>

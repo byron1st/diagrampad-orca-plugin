@@ -73,6 +73,16 @@ test("a successful render with warnings has no banner and shows both the time an
   expect(screen.getByText("2 warnings")).toBeTruthy();
 });
 
+test.each(["rendered", "error"] as const)("when %s, the warning count's tooltip lists the warning messages, one per line", (status) => {
+  const diagnostics: Diagnostic[] = [
+    { severity: "warning", message: "First warning", from: { line: 2 } },
+    { severity: "error", message: "An error", from: { line: 3 } },
+    { severity: "warning", message: "Second warning" },
+  ];
+  setup({ status, diagnostics });
+  expect(screen.getByText("2 warnings").getAttribute("title")).toBe("First warning\nSecond warning");
+});
+
 test("the banner leads with the first error even when a warning comes before it, and counts only errors in +N more", () => {
   const diagnostics: Diagnostic[] = [
     { severity: "warning", message: "Heads up", from: { line: 1 } },

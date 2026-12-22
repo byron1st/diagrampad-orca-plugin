@@ -14,8 +14,10 @@ let draw: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   drawnWith.length = 0;
   draw = vi.spyOn(mermaid, "render").mockImplementation(async () => {
-    drawnWith.push(String(mermaid.mermaidAPI.getConfig().themeVariables?.background));
-    return { svg: "<svg/>", bindFunctions: undefined, diagramType: "flowchart-v2" };
+    // A block without its own config resolves to what initialize() holds right now.
+    const { config } = await mermaid.prepare(FLOWCHART);
+    drawnWith.push(String(config.themeVariables?.background));
+    return { svg: "<svg/>", diagramType: "flowchart-v2", width: 0, height: 0, warnings: [] };
   });
 });
 

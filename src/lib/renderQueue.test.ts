@@ -3,8 +3,8 @@ import { beforeEach, expect, test, vi } from "vitest";
 // How the Mermaid renders of different schemes share the one global configuration. Mermaid is mocked: what a render
 // "draws with" is the background of the last initialize, which is what Mermaid's own queue would read.
 type Config = { themeVariables: { background: string } };
-const mermaidMock = vi.hoisted(() => ({ initialize: vi.fn<(config: Config) => void>(), parse: vi.fn(), render: vi.fn() }));
-vi.mock("mermaid", () => ({ default: mermaidMock }));
+const mermaidMock = vi.hoisted(() => ({ initialize: vi.fn<(config: Config) => void>(), parse: vi.fn(), prepare: vi.fn(() => Promise.resolve({ config: {} })), render: vi.fn(), registerPlugins: vi.fn() }));
+vi.mock("mermaid", async (importOriginal) => ({ ...(await importOriginal<typeof import("mermaid")>()), default: mermaidMock }));
 
 const DARK = "#18181B";
 const LIGHT = "#FFFFFF";
@@ -26,7 +26,7 @@ beforeEach(async () => {
   mermaidMock.render.mockReset();
   mermaidMock.render.mockImplementation(async (_id: string, code: string) => {
     drawnWith.set(code, background());
-    return { svg: `<svg>${code}</svg>` };
+    return { svg: `<svg>${code}</svg>`, warnings: [] };
   });
   vi.resetModules();
   mod = await import("./render");
@@ -51,7 +51,7 @@ test("a render does not start its parse before the render in front of it has fin
     events.push(`render ${code}`);
     if (code === "first") await new Promise<void>((resolve) => (release = resolve));
     events.push(`done ${code}`);
-    return { svg: "<svg/>" };
+    return { svg: "<svg/>", warnings: [] };
   });
   const first = mod.renderMermaid("first", "dark");
   const second = mod.renderMermaid("second", "light");
@@ -75,7 +75,7 @@ test("a render that throws in the middle of the queue lets the later ones of bot
   mermaidMock.render.mockImplementation(async (_id: string, code: string) => {
     drawnWith.set(code, background());
     if (code === "boom") throw new Error("boom");
-    return { svg: `<svg>${code}</svg>` };
+    return { svg: `<svg>${code}</svg>`, warnings: [] };
   });
   const results = await Promise.all([mod.renderMermaid("d1", "dark"), mod.renderMermaid("boom", "dark"), mod.renderMermaid("l1", "light"), mod.renderMermaid("d2", "dark")]);
   expect(results.map((r) => r.ok)).toEqual([true, false, true, true]);
@@ -139,9 +139,12 @@ test("a failure to initialize the light fallback is reported, and the next dark 
 
 test("a dark parse error is reported at the same source line as a light one", async () => {
   const code = "---\ntitle: X\n---\nflowchart TD\n  %% note\n  A --> B[oops";
-  mermaidMock.parse.mockRejectedValue(Object.assign(new Error("bad"), { hash: { loc: { first_line: 3, first_column: 5 } } }));
+  const { MermaidError } = await import("mermaid");
+  const offset = code.indexOf("[");
+  const diagnostics = [{ severity: "error" as const, code: "UNCLOSED", message: "bad", range: { start: offset, end: offset + 1 } }];
+  mermaidMock.parse.mockRejectedValue(new MermaidError("SYNTAX", "bad", { source: code, offset, diagnostics }));
   const dark = await mod.renderMermaid(code, "dark");
   const light = await mod.renderMermaid(code, "light");
-  expect(dark).toEqual({ ok: false, diagnostics: [{ severity: "error", message: "bad", from: { line: 6, column: 5 } }] });
+  expect(dark).toEqual({ ok: false, diagnostics: [{ severity: "error", message: "bad", from: { line: 6, column: 9 } }] });
   expect(dark).toEqual(light);
 });
