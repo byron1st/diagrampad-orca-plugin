@@ -144,3 +144,11 @@ test("an image node with inline data keeps its image, without a warning", async 
   const result = await renderMermaid(`flowchart TD\n  A@{ img: "${data}", label: "Logo" }`, "light");
   expect(result).toMatchObject({ ok: true, diagnostics: [], svg: expect.stringContaining(`href="${data}"`) });
 });
+
+test("a flowchart keeps its links and a moving edge", async () => {
+  const result = await renderMermaid('flowchart LR\n  A e1@--> B[C:\\temp]\n  e1@{ animate: true }\n  click A href "https://example.com/a?b=1&c=2"', "light");
+  const svg = result.ok ? result.svg : "";
+  expect(svg).toContain('href="https://example.com/a?b=1&amp;c=2"');
+  expect(svg).toContain('<animate attributeName="stroke-dashoffset"');
+  expect(svg).toContain("C:\\temp");
+});

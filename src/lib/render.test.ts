@@ -469,3 +469,11 @@ test("the retry and the first attempt are drawn under the same scheme", async ()
   expect(await mod.renderMermaid(FLOW_WITH_CLASSES, "dark")).toMatchObject({ ok: true, scheme: "light" });
   expect(mermaidMock.initialize.mock.calls.at(-1)?.[0]).toEqual(mod.renderConfig("light"));
 });
+
+test("whatever Mermaid returns is sanitized before it is shown", async () => {
+  mermaidMock.render.mockResolvedValue({
+    svg: '<svg xmlns="http://www.w3.org/2000/svg" onload="x()"><script>x()</script><foreignObject><b>x</b></foreignObject><a href="javascript:x()"><text>ok</text></a></svg>',
+    warnings: [],
+  });
+  expect(await mod.renderMermaid("flowchart TD", "light")).toMatchObject({ ok: true, svg: '<svg xmlns="http://www.w3.org/2000/svg"><a><text>ok</text></a></svg>' });
+});

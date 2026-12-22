@@ -251,7 +251,7 @@ const Preview = forwardRef<PreviewHandle, Props>(function Preview(
           }
         >
           <TransformComponent wrapperClass="preview-wrapper" contentClass="preview-content">
-            {/* Adapters return sanitized SVG: mermaid.render with securityLevel "strict" and no external images, PlantUML and C&C through sanitizeSvg. */}
+            {/* Every adapter returns SVG that went through sanitizeSvg. */}
             {svg && (
               <div
                 ref={contentRef}

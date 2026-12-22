@@ -78,3 +78,39 @@ test("rejects output that is not an SVG or is malformed", () => {
   expect(() => sanitizeSvg("<html></html>")).toThrow("did not return an SVG");
   expect(() => sanitizeSvg('<svg xmlns="http://www.w3.org/2000/svg"><text>a &undefined; b</text></svg>')).toThrow("malformed SVG");
 });
+
+const withLinks = (body: string): string =>
+  sanitizeDocument(new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">${body}</svg>`, "image/svg+xml"), { links: true });
+
+test.each(["https://example.com/a?b=1", "HTTP://example.com", "mailto:a@example.com", "docs/a.md", "#part"])("with links on, a link to %s stays", (href) => {
+  expect(withLinks(`<a href="${href}"><text>x</text></a>`)).toContain(`href="${href}"`);
+});
+
+test.each(["javascript:alert(1)", " JavaScript:alert(1)", "java&#10;script:alert(1)", "&#1;javascript:alert(1)", "data:text/html,x", "vbscript:x", "file:///etc/passwd", "blob:https://example.com/x"])(
+  "with links on, a link to %j loses its address",
+  (href) => {
+    // An XML 1.0 parser refuses control characters such as &#1; outright, which is just as safe.
+    let out = "";
+    try {
+      out = withLinks(`<a href="${href}"><text>x</text></a><a xlink:href="${href}"><text>y</text></a>`);
+    } catch (error: unknown) {
+      expect(String(error)).toContain("malformed");
+    }
+    expect(out).not.toContain("href=");
+  },
+);
+
+test("with links on, only links may point outside: images, uses and scripts still may not", () => {
+  const out = withLinks('<image href="https://example.com/i.png"/><use href="https://example.com/s.svg#a"/><script href="https://example.com/x.js"/><a href="https://ok.example" onclick="x()"><text>k</text></a>');
+  expect(out).not.toMatch(/example\.com|<script|onclick/);
+  expect(out).toContain("https://ok.example");
+});
+
+test("an animation stays only when all it moves is a line's dashes", () => {
+  const svg = (body: string): string => sanitizeSvg(`<svg xmlns="http://www.w3.org/2000/svg"><a><path d="M0 0"/>${body}</a></svg>`);
+  expect(svg('<animate attributeName="stroke-dashoffset" from="900" to="0" dur="20" onbegin="x()"/>')).toMatch(/<animate attributeName="stroke-dashoffset" from="900" to="0" dur="20"\/>/);
+  expect(svg('<animate attributeName="href" to="javascript:x()"/>')).not.toContain("animate");
+  expect(svg('<animate to="javascript:x()"/>')).not.toContain("animate");
+  // XML keeps both spellings, but the HTML parser Preview uses would take the first one.
+  expect(svg('<animate attributename="href" attributeName="stroke-dashoffset" to="javascript:x()"/>')).not.toContain("animate");
+});

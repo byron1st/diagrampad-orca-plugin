@@ -1,5 +1,6 @@
-// Only drawing elements stay. Anything else (script, foreignObject, set/animate that rewrite an href, or HTML names such
-// as meta that the HTML parser would lift out of the <svg> when Preview inserts it) is removed with its content.
+// Only drawing elements stay, plus the one animation isDashAnimation allows. Anything else (script, foreignObject,
+// set/animate that rewrite an href, or HTML names such as meta that the HTML parser would lift out of the <svg> when
+// Preview inserts it) is removed with its content.
 const ALLOWED_ELEMENTS = new Set([
   "svg", "g", "defs", "title", "desc", "a", "rect", "line", "path", "polygon", "polyline", "ellipse", "circle", "text",
   "tspan", "image", "use", "symbol", "marker", "clipPath", "mask", "pattern", "style", "linearGradient", "radialGradient",
@@ -22,17 +23,33 @@ function isSafeReference(el: Element, value: string): boolean {
   return trimmed.startsWith("#") || (el.localName === "image" && /^data:image\//i.test(trimmed));
 }
 
+const LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
+
+/** A link the reader has to click, to a web page, a mail address or a relative path. URL reads the value as a browser does. */
+function isSafeLink(el: Element, value: string): boolean {
+  return el.localName === "a" && URL.canParse(value, "https://relative.invalid") && LINK_PROTOCOLS.has(new URL(value, "https://relative.invalid").protocol);
+}
+
 /**
- * Strips scripts, event handlers and links or images that point outside the SVG from renderer output that is not
- * sanitized by its library (PlantUML), so showing or exporting it never runs code or makes a network request. The
- * parsed document is changed in place; the result is its markup.
+ * Mermaid's moving edges animate stroke-dashoffset. Every spelling of attributeName counts: XML tells them apart, while
+ * the HTML parser that Preview uses would keep the first one.
  */
-export function sanitizeSvg(doc: Document): string {
+function isDashAnimation(el: Element): boolean {
+  const targets = [...el.attributes].filter((attr) => attr.localName.toLowerCase() === "attributename");
+  return el.localName === "animate" && targets.length > 0 && targets.every((attr) => attr.value === "stroke-dashoffset");
+}
+
+/**
+ * Strips scripts, event handlers and links or images that point outside the SVG from renderer output, so showing or
+ * exporting it never runs code or makes a network request. `links` keeps the links an author may write in the diagram
+ * (Mermaid's `click … href`). The parsed document is changed in place; the result is its markup.
+ */
+export function sanitizeSvg(doc: Document, { links = false }: { links?: boolean } = {}): string {
   const root = doc.documentElement;
   // The parser does not throw: it reports the error in a parsererror element (inside the partial document in Chrome).
   if (doc.getElementsByTagName("parsererror").length > 0) throw new Error("The renderer returned malformed SVG");
   if (root.nodeName !== "svg") throw new Error("The renderer did not return an SVG");
-  for (const el of root.querySelectorAll("*")) if (!ALLOWED_ELEMENTS.has(el.localName)) el.remove();
+  for (const el of root.querySelectorAll("*")) if (!ALLOWED_ELEMENTS.has(el.localName) && !isDashAnimation(el)) el.remove();
   // <title> and <desc> are HTML integration points: when Preview re-parses the markup as HTML, elements inside them
   // become HTML elements (<image srcset=…> turns into <img srcset=…>) whose attributes the checks below do not cover.
   // They only hold text, so their element children go.
@@ -53,7 +70,7 @@ export function sanitizeSvg(doc: Document): string {
     for (const attr of [...el.attributes]) {
       // localName, so a link under any namespace prefix (xlink:href, x:href) is checked.
       const name = attr.localName.toLowerCase();
-      const external = (name === "href" || name === "src") && !isSafeReference(el, attr.value);
+      const external = (name === "href" || name === "src") && !isSafeReference(el, attr.value) && !(links && isSafeLink(el, attr.value));
       if (name.startsWith("on") || external || (CSS_ATTRIBUTES.has(name) ? EXTERNAL_CSS : EXTERNAL_URL).test(attr.value)) {
         el.removeAttributeNode(attr);
       }
@@ -62,15 +79,8 @@ export function sanitizeSvg(doc: Document): string {
   return new XMLSerializer().serializeToString(root);
 }
 
-/**
- * Removes the images of an SVG string that are not inline data, and returns their addresses. Mermaid draws an `img:` node
- * with whatever address its author wrote, so the preview, and later an exported file, would load it from the network.
- */
-export function removeExternalImages(svg: string): { svg: string; removed: string[] } {
-  // Mermaid escapes label text, so this finds elements only; most diagrams have none and stay byte for byte.
-  if (!svg.includes("<image")) return { svg, removed: [] };
-  const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
-  if (doc.getElementsByTagName("parsererror").length > 0) throw new Error("The renderer returned malformed SVG");
+/** Removes the images that are not inline data from `doc` and returns their addresses, so the caller can say what is missing. */
+export function removeExternalImages(doc: Document): string[] {
   const removed: string[] = [];
   for (const image of doc.querySelectorAll("image")) {
     const external = [...image.attributes].find((attr) => attr.localName === "href" && !isSafeReference(image, attr.value));
@@ -78,5 +88,5 @@ export function removeExternalImages(svg: string): { svg: string; removed: strin
     removed.push(external.value);
     image.remove();
   }
-  return removed.length > 0 ? { svg: new XMLSerializer().serializeToString(doc.documentElement), removed } : { svg, removed };
+  return removed;
 }

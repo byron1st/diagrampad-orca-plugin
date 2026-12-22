@@ -307,7 +307,7 @@ src/
 - Scalability: 해당 없음(단일 사용자).
 - Availability: 해당 없음. 네트워크와 무관하게 동작한다.
 - Observability: `console.error`만 쓰고, `orca plugin logs byron1st.diagrampad`로 본다.
-- Security: capability는 `settings:own`만 요청한다. 네트워크 요청은 0건이다. Mermaid는 `securityLevel: 'strict'`로 그리고 `img:` 노드의 외부 이미지는 SVG에서 빼고 경고를 보인다(`data:image/`만 그린다), PlantUML과 C&C 출력은 `sanitizeSvg`(allowlist)를 통과한다. PlantUML 엔진은 번들 파일 외에는 아무것도 불러오지 않는다.
+- Security: capability는 `settings:own`만 요청한다. 네트워크 요청은 0건이다. Mermaid는 `securityLevel: 'strict'`로 그리고 `img:` 노드의 외부 이미지는 SVG에서 빼고 경고를 보인다(`data:image/`만 그린다). Mermaid, PlantUML, C&C 출력은 모두 `sanitizeSvg`(allowlist)를 통과한다. Mermaid는 작성자가 쓴 링크(http, https, mailto, 상대 경로)를 남기고, 애니메이션은 선의 `stroke-dashoffset`만 남긴다. PlantUML 엔진은 번들 파일 외에는 아무것도 불러오지 않는다.
 - Testability:
   - 단위/컴포넌트(Vitest + Testing Library): `doc/`(펜스·puml 블록 추출, 치환, locate), `host/orcaHost.ts`(`mockEditorHost`로 session·readOnly·onReplace·flush·conflict 토스트), `lib/`, 컴포넌트.
   - E2E(Playwright, Chromium): `devHost`로 띄운 vite dev server를 대상으로 편집→preview, 오류 표시, PlantUML lazy-load, 블록 선택, 외부 변경 반영, 줌/팬, SVG 내보내기와 PNG 2단계 내보내기(devHost의 saveAs 기록)를 검증한다. 모든 E2E는 localhost 밖 요청이 0건이어야 한다.
