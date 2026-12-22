@@ -29,7 +29,7 @@
 | `src/doc/locate.ts` (+test) | `src/renderer/src/PluginApp.tsx`의 `locateBlock` | `01faabf` | modified | 함수만 추출, 순서는 index+hash → hash → index → 마지막 블록 |
 | `src/host/orcaHost.ts` (+test) | `src/host/createHost.ts` | `01faabf` | modified | `DocValue`(text+layout) 대신 순수 문자열, layout sidecar와 `merge` 제거(Orca 기본 충돌 동작). 충돌은 `flush` 거부와 "미확인 편집 중 onReplace" 두 경로로 감지해 notice로. `too_large`/`not_permitted`는 읽기 전용 전환, 모르는 코드는 `action_failed`. `settings`, `files.saveAs`, `editor.readTypography`(`host.has`로 확인) 추가 |
 | `src/host/devHost.ts` | `src/host/devHost.ts` | `01faabf` | modified | layout 제거. `window.__diagramPadDev` 훅(외부 변경 시뮬레이션, 저장 기록, 설정, 타이포그래피) 추가. 샘플 파일은 `FileKind`별로 mermaid, plantuml, markdown, cnc(`docs/DSL.md` 2장 예시) 넷 |
-| `vite.config.ts` 일부 | `vite.config.ts` | `01faabf` | modified | `stripCrossorigin`, `thirdPartyNotices` 플러그인만 가져옴. entry는 `mermaid`/`plantuml`/`markdown`/`cnc`, 고지에 `ms` MIT 전문 포함 |
+| `vite.config.ts` 일부 | `vite.config.ts` | `01faabf` | modified | `stripCrossorigin`, `thirdPartyNotices` 플러그인만 가져옴. entry는 `mermaid`/`plantuml`/`markdown`/`cnc`, 고지에 `ms` MIT 전문 포함. 패키지가 `THIRD_PARTY_NOTICES` 파일을 실으면 라이선스 전문 뒤에 붙인다 |
 | `src/styles/search.css` | `src/renderer/src/assets/main.css`의 `.cm-panels`, `.cm-searchMatch`, `.cm-searchMatch-selected`, `.cm-selectionMatch` 규칙 | `01faabf` | modified | `--app-*` → `--orca-*`, `--warning` → `--dp-warning` |
 | `src/components/CodeEditor.tsx`의 검색 확장 구성 | `src/renderer/src/components/EditorPane.tsx`의 `search({ top: true })`, `searchKeymap`, `highlightSelectionMatches()` | `01faabf` | modified | 구성만 가져옴(`CodeEditor.tsx`에 결합) |
 | `scripts/check-plugin-size.mjs` | `scripts/check-plugin-size.mjs` | `01faabf` | copied | |

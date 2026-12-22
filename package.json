@@ -31,10 +31,12 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.43.15",
     "@lezer/highlight": "^1.2.5",
+    "@mermaid-js/plugin-hand-drawn": "13.0.0",
+    "@mermaid-js/plugin-math": "13.0.0",
     "@plantuml/core": "1.2026.10",
     "@uiw/react-codemirror": "^4.25.12",
     "elkjs": "0.12.2",
-    "mermaid": "12.2.0",
+    "mermaid": "13.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-zoom-pan-pinch": "4.2.0"

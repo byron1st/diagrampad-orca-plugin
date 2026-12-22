@@ -7,7 +7,7 @@ DiagramPad의 Mermaid·PlantUML·C&C 편집 경험(코드 에디터 + 실시간 
 - Language: TypeScript (strict), Node.js 26, pnpm 12.17.0 (`packageManager`로 고정)
 - Framework: React 19 + Vite 8 (multi-entry 빌드, 결과물 `editor/`를 커밋)
 - Editor: CodeMirror 6 (`@uiw/react-codemirror`)
-- Diagram rendering: `mermaid` `12.2.0`(정확히 고정), `@plantuml/core` `1.2026.10`(정확히 고정, TeaVM 빌드, lazy-load), `elkjs` `0.12.2`(정확히 고정, C&C 레이아웃, lazy-load)
+- Diagram rendering: `mermaid` `13.0.0`과 `@mermaid-js/plugin-hand-drawn`, `@mermaid-js/plugin-math` `13.0.0`(정확히 고정, 손그림 roughjs와 수식 MathJax는 lazy-load), `@plantuml/core` `1.2026.10`(정확히 고정, TeaVM 빌드, lazy-load), `elkjs` `0.12.2`(정확히 고정, C&C 레이아웃, lazy-load)
 - Zoom/pan: `react-zoom-pan-pinch` `4.2.0`
 - Plugin platform: Orca plugin manifest format 2, `pluginApi: 1`, `execution: "sandboxed-ui"`, `engines.orca`는 사용하는 manifest 필드·host API의 "Since" 중 최댓값으로 맞춘다(`>=1.4.248`, `frame: "isolated"` 기준. host API 1.6의 `editor.readTypography`는 `host.has()`로 확인하고, 없으면 기본 코드 글꼴로 대체한다)
 - License: MIT (레포 루트 `LICENSE`, manifest `license: "MIT"`). 지금은 private이고, 적당한 시점에 public으로 바꾼다.
@@ -120,7 +120,7 @@ src/
 - 금지 API: `navigator.clipboard`, `document.execCommand('copy')`, `<a download>`, `window.open`, 원격 URL `fetch`, `localStorage`/`sessionStorage`/IndexedDB.
 - `host.saveAs`(Orca `files.saveAs`)는 클릭 핸들러에서 시작한 흐름 안에서만 호출한다.
 - 문법 경계: 컴포넌트와 export 코드는 `DiagramSyntax`를 거쳐서만 렌더·하이라이트·유형 정보를 얻는다. 특정 문법 모듈을 직접 import하지 않는다.
-- Mermaid: `diagramTheme.ts`의 `diagramPadConfig`로 초기화하고 `htmlLabels: false`와 `sequence.mirrorActors: true`만 덮어쓴다. `securityLevel: 'strict'`, `suppressErrorRendering: true` 유지, `themeCSS`와 전역 `layout` 금지, Mermaid SVG를 겨냥한 CSS 금지. `diagramPadConfig(scheme)`가 팔레트(`PALETTES`)에서 모든 색을 명시해, Mermaid가 라이트 paper를 전제로 색을 파생하지 못하게 한다. 블록이 자기 `theme`/`themeVariables`를 정하면(front matter, `%%{init}%%`) 다크에서도 라이트로 그리고 결과에 `scheme: "light"`를 담는다.
+- Mermaid: `diagramTheme.ts`의 `diagramPadConfig`로 초기화하고 `output.cssVariables: false`(색을 SVG에 직접 담는다)와 `sequence.mirrorActors: true`만 덮어쓴다. 손그림(`look: handDrawn`)과 수식(`$$…$$`)은 공식 플러그인을 첫 렌더 때 `registerPlugins`로 등록해 지원한다. `securityLevel: 'strict'`, `suppressErrorRendering: true` 유지, `themeCSS`와 전역 `layout` 금지, Mermaid SVG를 겨냥한 CSS 금지. `diagramPadConfig(scheme)`가 팔레트(`PALETTES`)에서 모든 색을 명시해, Mermaid가 라이트 paper를 전제로 색을 파생하지 못하게 한다. 블록이 자기 `theme`/`themeVariables`를 정하면(front matter, `%%{init}%%`) 다크에서도 라이트로 그리고 결과에 `scheme: "light"`를 담는다.
 - PlantUML: `renderPlantuml`로만 렌더한다. `@start…` 줄 바로 뒤에 `themeStyle(fontName, palette)`가 만든 줄을 넣되(스타일 블록 `uml`, `mindmap`, `wbs`, `gantt`, `json`, `yaml`만), 파일에 쓰이는 소스는 절대 바꾸지 않는다. raw 본문과 `!theme` 블록은 다크에서도 라이트로 그린다. 모든 SVG는 `sanitizeSvg`를 통과시킨다. 엔진은 `plantumlEngine.ts`의 동적 `import()` 뒤에 두고, stdlib loader는 `themes.js`, `openiconic.js` 외에는 거절한다.
 - 색과 글꼴: Orca가 주는 값(`--orca-background`, `--orca-foreground`, `--orca-card`, `--orca-popover`, `--orca-primary`, `--orca-secondary`, `--orca-muted`, `--orca-accent`, `--orca-destructive`, `--orca-border`, `--orca-input`, `--orca-ring`, `--orca-radius`, `--orca-font-sans`, `--orca-font-mono`)은 반드시 그 변수를 쓴다. Workbench 토큰은 Orca가 주지 않는 값(간격, 컨트롤 높이, 문법 하이라이트 색)에만 쓴다. 다이어그램 색과 paper는 scheme별 팔레트(`diagramTheme.ts`의 `PALETTES`, Workbench `dg-*` 값)에서 온다. 그 밖에는 색을 하드코딩하지 않는다.
 - 단축키: 플러그인 고유 단축키를 두지 않는다. CodeMirror 기본 키(편집, undo, 검색 `searchKeymap`)만 동작한다.
@@ -189,7 +189,7 @@ src/
 - Output: 그 scheme의 paper 위의 SVG, 오류 배너
 - Business rules:
   - 렌더 규칙은 DiagramPad FR-1을 따른다. 200ms debounce, 문법 오류 시 마지막 성공 렌더를 흐리게(opacity .4, grayscale) 유지하고 "Showing last valid render" pill을 표시한다. 오류 줄 정보가 있으면 해당 줄 배경, gutter 점, wavy underline, "Go to line"을 보인다. 오류 줄 번호는 블록 기준이다(에디터가 블록만 보여주므로).
-  - 진단은 목록이다. 한 번의 렌더가 오류와 경고를 여러 개 돌려줄 수 있고(`RenderOutcome.diagnostics`), 에디터는 그 전부를 표시한다(오류는 줄 배경·gutter·밑줄, 경고는 밑줄만). 오류 배너는 첫 오류의 메시지와 코드(C&C는 `E_*`)를 보이고 오류가 더 있으면 "+N more"를 붙인다. 상태줄은 `N errors`/`N warnings`를 보이며, 렌더가 성공해도 경고가 있으면 "Rendered in N ms"와 함께 `N warnings`를 보인다.
+  - 진단은 목록이다. 한 번의 렌더가 오류와 경고를 여러 개 돌려줄 수 있고(`RenderOutcome.diagnostics`), 에디터는 그 전부를 표시한다(오류는 줄 배경·gutter·밑줄, 경고는 밑줄만). 오류 배너는 첫 오류의 메시지와 코드(C&C는 `E_*`)를 보이고 오류가 더 있으면 "+N more"를 붙인다. 상태줄은 `N errors`/`N warnings`를 보이며, 렌더가 성공해도 경고가 있으면 "Rendered in N ms"와 함께 `N warnings`를 보인다. 경고 메시지는 그 수의 `title`로 보인다.
   - C&C 렌더 규칙: 오류가 하나라도 있으면 모델을 만들지 않고 마지막 성공 렌더를 흐리게 남긴다. 경고만 있으면 정상 렌더와 함께 경고 수를 보인다. 진단 메시지는 영어이고 코드(`E_*`/`W_*`)는 `docs/DSL.md` 8장을 따른다. `desc`, `caption`, prop 값은 SVG `<title>` 툴팁으로만 보인다(인스펙터와 범례는 없다). 표기법은 current(박스, pill, 경계 밖의 ■ 포트와 ○ 롤) 하나다.
   - PlantUML 렌더 규칙(한 번에 하나, 최신 소스만, 20초 timeout, stdlib·include·emoji 미지원 안내)은 DiagramPad와 같다.
   - 다이어그램은 프레임 테마(`<html>`의 `dark` 클래스, 없으면 라이트)에 맞는 DiagramPad 팔레트로 그리고, 그린 scheme의 paper(라이트 #FFFFFF, 다크 #18181B) 카드 위에 놓는다. 별도 설정은 없다. paper 바깥의 preview 배경과 테두리는 Orca 변수를 따른다.
@@ -303,7 +303,7 @@ src/
 ## Quality Attributes
 
 - Performance: 노드 50개 이하 Mermaid는 입력 후(200ms debounce 포함) 1초 안에 preview가 갱신된다. PlantUML 첫 렌더는 엔진 로드를 포함해 3초 안, 이후는 1초 안이다. 테마를 바꾸면 노드 50개 이하 Mermaid는 1초 안에 새 테마로 다시 그려진다. C&C도 `.cnc`를 DSL 예시(`docs/DSL.md` 2장)로 열면 ELK 로드를 포함해 3초 안에 첫 preview가 보이고, 이후 편집은 상태줄 `Rendered in N ms`의 N이 1000 이하다. 블록 추출과 블록 치환은 1MB md에서 50ms 이하다.
-- 설치 용량: Orca 한도(파일 2000개, 전체 50 MiB, 스크립트 하나 16 MiB, `.ts/.tsx` 하나 1 MiB) 안이다. `scripts/check-plugin-size.mjs`를 `postbuild`로 돌린다. 예상치는 Mermaid 약 6.5 MB + PlantUML 약 8.4 MB + ELK 약 1.5 MB다.
+- 설치 용량: Orca 한도(파일 2000개, 전체 50 MiB, 스크립트 하나 16 MiB, `.ts/.tsx` 하나 1 MiB) 안이다. `scripts/check-plugin-size.mjs`를 `postbuild`로 돌린다. 예상치는 Mermaid와 앱 코드 약 5.4 MB(수식 엔진 1.8 MB 포함) + PlantUML 약 8.4 MB + ELK 약 1.5 MB다.
 - Scalability: 해당 없음(단일 사용자).
 - Availability: 해당 없음. 네트워크와 무관하게 동작한다.
 - Observability: `console.error`만 쓰고, `orca plugin logs byron1st.diagrampad`로 본다.
@@ -330,10 +330,10 @@ src/
 ## Dependencies
 
 - Orca plugin platform: manifest format 2, host API 1(`document.session`, `on('editor.flush')`, `files.saveAs`, `settings.get/set`, `editor.readTypography`, `events.subscribe('editor.typography.changed')`, `on('theme')`), 프레임 CSS 변수, `orca` CLI(`plugin dev load`, `plugin logs`, `plugin validate`, `plugin shot`), 타입 패키지 `orca`, `orca/testing`
-- 런타임: `react`, `react-dom`, `mermaid` `12.2.0`, `@plantuml/core` `1.2026.10`(MIT flavor, `viz-global.js`는 Viz.js MIT + Graphviz EPL-1.0 object code), `elkjs` `0.12.2`(C&C 레이아웃. 라이선스는 EPL-2.0 OR GPL-3.0이고 EPL-2.0으로 쓴다. 빌드가 만드는 `THIRD_PARTY_NOTICES.md`의 "Licenses that need attention"에 오르며 라이선스 전문이 함께 실린다. Mermaid가 번들하는 0.9.3과는 별개다), `@uiw/react-codemirror` + CodeMirror 6 패키지(`@codemirror/search` 포함), `@lezer/highlight`, `react-zoom-pan-pinch` `4.2.0`
+- 런타임: `react`, `react-dom`, `mermaid` `13.0.0`, `@mermaid-js/plugin-hand-drawn` `13.0.0`, `@mermaid-js/plugin-math` `13.0.0`(MathJax 4, Apache-2.0), `@plantuml/core` `1.2026.10`(MIT flavor, `viz-global.js`는 Viz.js MIT + Graphviz EPL-1.0 object code), `elkjs` `0.12.2`(C&C 레이아웃. 라이선스는 EPL-2.0 OR GPL-3.0이고 EPL-2.0으로 쓴다. 빌드가 만드는 `THIRD_PARTY_NOTICES.md`의 "Licenses that need attention"에 오르며 라이선스 전문이 함께 실린다. C&C만 쓴다), `@uiw/react-codemirror` + CodeMirror 6 패키지(`@codemirror/search` 포함), `@lezer/highlight`, `react-zoom-pan-pinch` `4.2.0`
 - 개발: `vite`, `@vitejs/plugin-react`, `typescript`, `vitest`, `@testing-library/react`, `@testing-library/user-event`, `jsdom`, `@playwright/test`, `eslint` + `typescript-eslint`
 - 복사한 코드: `dungnt95/mermaid-studio-orca`(MIT). 상세 목록은 `docs/VENDORED.md`
-- 라이선스 처리: 빌드 시 `THIRD_PARTY_NOTICES.md` 생성(mermaid-studio의 vite 플러그인), `build.rolldownOptions.output.comments.legal` 유지
+- 라이선스 처리: 빌드 시 `THIRD_PARTY_NOTICES.md` 생성(mermaid-studio의 vite 플러그인. 번들 패키지가 싣는 `THIRD_PARTY_NOTICES`도 포함), `build.rolldownOptions.output.comments.legal` 유지
 
 ## Open Questions
 
@@ -361,3 +361,5 @@ src/
 - 2026-12-15: 경고 글자(상태바 경고 수, 내보내기 stale 안내)는 `--dp-warning-ink`를 쓴다. 라이트는 Workbench `warning-ink`(#92400e, 흰 배경 7.1:1), 다크는 #d97706(6.2:1)이다. 검색 일치 강조와 물결 밑줄은 계속 `--dp-warning`(#d97706)을 쓴다.
 - 2026-12-15: 다이어그램은 Orca 테마(`<html>`의 `dark` 클래스)를 따라 Workbench `dg-*` 팔레트로 그리고, 내보내기(SVG, PNG)는 항상 라이트로 그린다. 테마를 입힐 수 없는 블록(Mermaid 자체 `theme`/`themeVariables`, PlantUML raw·`!theme`)은 다크에서도 라이트로 그린다. 이전 결정("다이어그램은 항상 라이트, 흰 paper")을 대체한다. 다크 화면에서는 SVG도 라이트로 다시 그리는 준비 단계를 거쳐 저장 바의 Save 클릭에서 저장한다(라이트 화면의 SVG는 지금처럼 메뉴 클릭 한 번). 별도 설정은 두지 않는다.
 - 2026-12-15: Mermaid flowchart, classDiagram, stateDiagram에 내장 의미 클래스 다섯 개(`accent`, `success`, `warning`, `danger`, `muted`)를 둔다. Workbench DiagramTheme의 classDef 팔레트와 같은 이름·톤이고, 이름 다섯 개가 사용자 파일에 들어가는 작성 계약이다. 구현은 `mermaid.parse()` 성공 뒤 렌더 입력 끝에 `classDef`를 붙이는 방식이며(`themeCSS`와 SVG 대상 CSS는 쓰지 않는다), 작성자의 같은 이름 `classDef`가 이기고, 붙인 렌더가 실패하면 없이 다시 그린다.
+- 2026-12-22: `mermaid`를 `13.0.0`으로 올린다(C4 관계선이 노드를 지나가지 않는다). 오류 위치는 `MermaidError`가 주는 원본 소스의 줄·열을 그대로 쓰고, 렌더 경고는 경고 진단으로 보인다. 손그림과 sequence 수식은 공식 플러그인(지연 로드)으로 유지하고, flowchart의 `$$…$$`도 수식이 된다. 50,000자를 넘는 소스는 안내 그림 대신 렌더 오류다. 간선 한도는 flowchart 계열과 swimlane 레이아웃을 쓰는 블록만 v12처럼 500개로 둔다(v13 기본값 5,000개에서는 swimlane 레이아웃이 메인 스레드를 수십 초 막는다).
+- 2026-12-22: Mermaid 설정 덮어쓰기는 `output.cssVariables: false`, `sequence.mirrorActors: true` 두 가지만 둔다. 2026-12-11의 덮어쓰기 결정을 대체한다(v13은 `htmlLabels` 키가 없고 라벨은 항상 SVG `<text>`다).

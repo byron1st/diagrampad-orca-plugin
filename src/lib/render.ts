@@ -1,24 +1,29 @@
-import mermaid, { type MermaidConfig } from "mermaid";
+import { handDrawnLoader } from "@mermaid-js/plugin-hand-drawn/loader";
+import { math } from "@mermaid-js/plugin-math";
+import mermaid, { MermaidError, type InitializeConfig, type MermaidConfig, type RenderOptions, type RenderResult, type Warning } from "mermaid";
 import { builtinClassDefs } from "./builtinClasses";
 import { diagramFontFamily, loadDiagramFont } from "./diagramFont";
 import { diagramPadConfig, withFontFamily, type DiagramScheme } from "./diagramTheme";
-import type { Diagnostic, RenderOutcome } from "./syntax";
+import type { Diagnostic, RenderOutcome, SourcePosition } from "./syntax";
 
 /**
- * The DiagramPad theme for a scheme; htmlLabels: false keeps labels as SVG <text> so the SVG-to-PNG canvas path keeps text.
- * Sequence diagrams keep Mermaid's bottom actors (mirrorActors) so they do not look cut off.
+ * The DiagramPad theme for a scheme; cssVariables: false writes the colors into the SVG, so an exported file needs no CSS
+ * variables. Sequence diagrams keep Mermaid's bottom actors (mirrorActors) so they do not look cut off.
  */
-export function renderConfig(scheme: DiagramScheme): MermaidConfig {
+export function renderConfig(scheme: DiagramScheme): InitializeConfig {
   const config = diagramPadConfig(scheme);
-  return { ...config, htmlLabels: false, sequence: { ...config.sequence, mirrorActors: true } };
+  return { ...config, output: { cssVariables: false }, sequence: { ...config.sequence, mirrorActors: true } };
 }
 
-// mermaid.initialize is global and Mermaid reads it when its queue runs a call, so each render (initialize for its
-// scheme, parse, render) runs as one unit on this chain; two schemes never overlap.
+// mermaid.initialize is global, so each render (initialize for its scheme, parse, render) runs as one unit on this
+// chain; two schemes never overlap.
 let chain: Promise<unknown> = Promise.resolve();
 // The scheme Mermaid is initialized for, or null before the first (or after a failed) initialize.
 let configured: DiagramScheme | null = null;
 let counter = 0;
+// Set only once registration succeeded, so a failed one is that block's error and the next render tries again. Both
+// plugins load their engine (roughjs, MathJax) on the first diagram that needs it.
+let pluginsRegistered = false;
 
 function initialize(scheme: DiagramScheme): void {
   if (configured === scheme) return;
@@ -28,124 +33,100 @@ function initialize(scheme: DiagramScheme): void {
   configured = scheme;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
 /**
- * Turns a Mermaid failure into a one-line message plus the error position. Jison-based grammars
- * (flowchart, sequence, …) expose `hash.loc`; Langium-based ones (pie, gitGraph, …) do not.
+ * Turns a failure into a one-line message plus the error position. A MermaidError's `line` and `column` (1-based) point
+ * into the source as written, but mean something only when it carries source diagnostics: a limit, an unknown type or an
+ * internal error has none and gets no position.
  */
 export function toDiagnostic(error: unknown): Diagnostic {
+  if (error instanceof MermaidError) {
+    const from = error.diagnostics.length > 0 ? { line: error.line, column: error.column - 1 } : undefined;
+    return { severity: "error", message: error.shortMessage, ...(from && { from }) };
+  }
   const raw = error instanceof Error ? error.message : String(error);
-  const lines = raw
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean);
-  let message = lines[0] ?? "Rendering failed.";
-  // Jison messages start with "Parse error on line N:" and a source excerpt; the last line says what was expected.
-  if (/^Parse error on line \d+:?$/.test(message) && lines.length > 1) message = lines[lines.length - 1];
-
-  const hash = isRecord(error) && isRecord(error.hash) ? error.hash : undefined;
-  const loc = hash && isRecord(hash.loc) ? hash.loc : undefined;
-  const line =
-    typeof loc?.first_line === "number" ? loc.first_line : typeof hash?.line === "number" ? hash.line + 1 : undefined;
-  const column = line !== undefined && typeof loc?.first_column === "number" ? loc.first_column : undefined;
-  return { severity: "error", message, ...(line !== undefined && { from: { line, ...(column !== undefined && { column }) } }) };
+  return { severity: "error", message: raw.trim().split("\n")[0] || "Rendering failed." };
 }
 
-/**
- * Mermaid parses the source after dropping leading front matter, blank lines and %% comments or
- * directives, so its line 1 is the first diagram line. Returns how many source lines precede it.
- */
-export function sourceLineOffset(code: string): number {
-  const lines = code.split("\n");
-  let i = 0;
-  if (lines[0]?.trim() === "---") {
-    const end = lines.findIndex((line, index) => index > 0 && line.trim() === "---");
-    if (end > 0) i = end + 1;
-  }
-  while (i < lines.length) {
-    const line = lines[i].trim();
-    if (line.startsWith("%%{") && !line.includes("}%%")) {
-      // A multi-line directive runs until its closing }%%.
-      while (i < lines.length && !lines[i].includes("}%%")) i += 1;
-      i += 1;
-    } else if (line === "" || line.startsWith("%%")) i += 1;
-    else break;
-  }
-  return i;
+/** The position of a UTF-16 offset into `code`. */
+function positionAt(code: string, offset: number): SourcePosition {
+  const lines = code.slice(0, offset).split("\n");
+  return { line: lines.length, column: lines[lines.length - 1].length };
 }
 
-// Mirrors Mermaid's cleanupComments regex /^\s*%%(?!{)[^\n]+\n?/gm; directives (%%{) are kept.
-const isComment = (line: string): boolean => /^\s*%%(?!\{)[^\n]/.test(line);
-
-// Mermaid removes %%{…}%% directives before stripping comments, so a directive-only line counts as blank.
-const isBlank = (line: string): boolean => line.replace(/%%\{.*?\}%%/g, "").trim() === "";
-
-/**
- * Maps a Mermaid-reported line back to a 1-based source line. After the leading offset, Mermaid also
- * drops %% comment lines, plus the blank lines right before them (its regex's ^\s* spans newlines).
- */
-export function toSourceLine(code: string, line: number): number {
-  const lines = code.split("\n");
-  const offset = sourceLineOffset(code);
-  let remaining = line;
-  for (let i = offset; i < lines.length; i += 1) {
-    if (isComment(lines[i])) continue;
-    if (isBlank(lines[i])) {
-      const next = lines.slice(i + 1).find((rest) => !isBlank(rest));
-      if (next !== undefined && isComment(next)) continue;
-    }
-    remaining -= 1;
-    if (remaining === 0) return i + 1;
-  }
-  return offset + line;
+/** Mermaid's warnings on a successful render, in source order (those without a range last). */
+function toWarnings(code: string, warnings: readonly Warning[]): Diagnostic[] {
+  const startOf = (warning: Warning): number => warning.range?.start ?? Number.MAX_SAFE_INTEGER;
+  return [...warnings]
+    .sort((a, b) => startOf(a) - startOf(b))
+    .map(({ message, range }) => ({
+      severity: "warning",
+      message,
+      ...(range && { from: positionAt(code, range.start), to: positionAt(code, range.end) }),
+    }));
 }
 
 /** Mermaid's default `maxTextSize` (a secure key: diagramPadConfig leaves it, and a block cannot raise it). */
 const MERMAID_MAX_TEXT_SIZE = 50_000;
 
+/** The one render option set here; the whole `RenderOptions` type also allows formats render() refuses. */
+type EdgeLimit = Pick<RenderOptions, "config">;
+
+/**
+ * Flowchart-family types (`graph` parses as flowchart-v2) get v12's limit of 500 edges, and so does any block drawn with
+ * the swimlane layout: Mermaid 13 allows 5,000, and one `a & … --> b & …` line can then keep that layout busy for tens of
+ * seconds. Passed per call, because initialize() would also cap every other type.
+ */
+const renderOptions = (diagramType: string, layout: string | undefined): EdgeLimit | undefined =>
+  /^(flowchart|swimlane)/.test(diagramType) || layout === "swimlane" ? { config: { maxEdges: 500 } } : undefined;
+
 /** A block that sets its own `theme` or `themeVariables` (front matter, %%{init}%%) is drawn the way its author styled it, on a light paper. */
 const hasOwnTheme = (config: MermaidConfig): boolean => config.theme !== undefined || config.themeVariables !== undefined;
 
 /**
- * Draws `code`, with the built-in class definitions after it when there are any. If that render fails (parse() already
- * accepted the source, so the added lines are the suspect) it logs and draws the source alone.
+ * Draws `code`, with the built-in class definitions after it when there are any. If that render fails (parse() and
+ * prepare() already accepted the source, so the added lines are the suspect) it logs and draws the source alone.
  */
-async function draw(id: string, code: string, classDefs: string[]): Promise<string> {
+async function draw(id: string, code: string, classDefs: string[], options: EdgeLimit | undefined): Promise<RenderResult> {
   const withClasses = `${code}\n${classDefs.join("\n")}`;
-  // Past Mermaid's maxTextSize render() draws a "Maximum text size" placeholder instead of throwing, so the added lines
-  // must never push a source that fits over the limit.
+  // Past Mermaid's maxTextSize render() rejects the source, so the added lines must never push a source that fits over
+  // the limit.
   if (classDefs.length > 0 && withClasses.length <= MERMAID_MAX_TEXT_SIZE) {
     try {
-      return (await mermaid.render(id, withClasses)).svg;
+      return await mermaid.render(id, withClasses, options);
     } catch (error: unknown) {
       console.error("Mermaid render with the built-in classes failed; drawing without them", error);
-      return (await mermaid.render(`${id}-plain`, code)).svg;
+      return mermaid.render(`${id}-plain`, code, options);
     }
   }
-  return (await mermaid.render(id, code)).svg;
+  return mermaid.render(id, code, options);
 }
 
 async function renderUnit(code: string, scheme: DiagramScheme): Promise<RenderOutcome> {
   counter += 1;
   const started = performance.now();
   try {
+    if (!pluginsRegistered) {
+      await mermaid.registerPlugins([handDrawnLoader, math]);
+      pluginsRegistered = true;
+    }
     initialize(scheme);
-    // parse() throws with position details; render() alone may hide them.
+    // parse() first: it rejects a bad source before anything is drawn, and gives the block's type and config.
     const { diagramType, config } = await mermaid.parse(code);
     const drawn = scheme === "dark" && hasOwnTheme(config) ? "light" : scheme;
     initialize(drawn);
     await loadDiagramFont(code);
+    // Loads the engines the block needs (roughjs, MathJax): a failed load is the block's error here, not a failed
+    // render that draw() would answer by dropping the built-in classes. Its config names the layout the block gets.
+    const prepared = await mermaid.prepare(code);
+    const options = renderOptions(diagramType, prepared.config.layout);
+    // Refuses a block over the edge limit here, for the same reason.
+    if (options) await mermaid.prepare(code, options);
     // The built-in classes are added only after parse() accepted the source, so error lines are the source's own.
-    const svg = await draw(`diagrampad-${counter}`, code, builtinClassDefs(code, diagramType, drawn));
-    return { ok: true, svg, ms: Math.round(performance.now() - started), diagnostics: [], scheme: drawn };
+    const { svg, warnings } = await draw(`diagrampad-${counter}`, code, builtinClassDefs(code, diagramType, drawn), options);
+    return { ok: true, svg, ms: Math.round(performance.now() - started), diagnostics: toWarnings(code, warnings), scheme: drawn };
   } catch (error: unknown) {
     console.error("Mermaid render failed", error);
-    const diagnostic = toDiagnostic(error);
-    if (diagnostic.from) diagnostic.from.line = toSourceLine(code, diagnostic.from.line);
-    return { ok: false, diagnostics: [diagnostic] };
+    return { ok: false, diagnostics: [toDiagnostic(error)] };
   }
 }
 

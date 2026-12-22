@@ -62,9 +62,8 @@ test("a stateDiagram classDef written in another case is the author's definition
   const code = "stateDiagram-v2\n  [*] --> A\n  ClassDef success fill:#f00\n  class A success";
   const { diagramType } = await mermaid.parse(code);
   // The real parser must agree that this line defines the class, otherwise this test would prove nothing.
-  const diagram = await mermaid.mermaidAPI.getDiagramFromText(code);
-  const classes: unknown = (diagram.db as unknown as { getClasses: () => unknown }).getClasses();
-  expect(classes instanceof Map && classes.has("success")).toBe(true);
+  const { parse } = await mermaid.prepare(code);
+  expect(parse.model).toMatchObject({ classes: [{ id: "success" }] });
   expect(builtinClassDefs(code, diagramType, "dark")).toEqual([]);
 });
 

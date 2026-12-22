@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { PALETTES, diagramPadConfig, diagramPadHandDrawnConfig, withFontFamily, type DiagramPalette } from "./diagramTheme";
+import { PALETTES, diagramPadConfig, withFontFamily, type DiagramPalette } from "./diagramTheme";
 
 // Mermaid's theme variables before the palette existed: the light scheme must keep drawing exactly these (SPEC-2).
 const LIGHT_THEME_VARIABLES = {
@@ -199,7 +199,6 @@ const LIGHT_CONFIG_WITHOUT_THEME = {
   securityLevel: "strict",
   suppressErrorRendering: true,
   theme: "base",
-  look: "neo",
   fontFamily: "ui-sans-serif, system-ui, sans-serif",
   fontSize: 14,
   flowchart: { curve: "rounded", nodeSpacing: 48, rankSpacing: 56, diagramPadding: 24, wrappingWidth: 200, padding: 12 },
@@ -263,15 +262,15 @@ test("no pre-Workbench gray or Inter remains in the theme", () => {
   }
 });
 
-test("diagrams render in the default sans font with the fixed base theme and neo look", () => {
+test("diagrams render in the default sans font with the fixed base theme", () => {
   expect(light.fontFamily).toBe("ui-sans-serif, system-ui, sans-serif");
   expect(light.themeVariables?.fontFamily).toBe(light.fontFamily);
   for (const config of [light, dark]) {
-    expect(config).toMatchObject({ theme: "base", look: "neo", securityLevel: "strict", suppressErrorRendering: true, fontSize: 14 });
+    expect(config).toMatchObject({ theme: "base", securityLevel: "strict", suppressErrorRendering: true, fontSize: 14 });
     expect(config).not.toHaveProperty("themeCSS");
     expect(config).not.toHaveProperty("layout");
+    expect(config).not.toHaveProperty("look");
   }
-  expect(diagramPadHandDrawnConfig("dark")).toEqual({ ...dark, look: "handDrawn", handDrawnSeed: 7 });
 });
 
 test("withFontFamily swaps the font in the config and its theme variables only", () => {
