@@ -33,7 +33,8 @@ describe("small models", () => {
     expectExportable(svg);
     const p = group(doc, "P");
     expect(p.getAttribute("class")).toBe("cnc-composite");
-    expect(texts(p)).toEqual(["P«composite»"]);
+    expect(texts(p)).toEqual([]);
+    expect([...doc.querySelectorAll("g.cnc-composite-title")].map(texts)).toEqual([["P«composite»"]]);
     expect(group(doc, "P/C").getAttribute("class")).toBe("cnc-component");
     expect(doc.querySelectorAll(`path[data-id^="${BIND_PREFIX}"]`)).toHaveLength(1);
   });

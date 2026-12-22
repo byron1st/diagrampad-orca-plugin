@@ -3,7 +3,7 @@
 C&C(Component-and-Connector) 뷰의 구조를 정의하는 텍스트 DSL의 문법 레퍼런스다. DSL은 구조의 유일한 원본(source of truth)이다. 전제는 다음과 같다.
 
 - 표기법은 current(박스, pill, 경계 밖의 ■ 포트와 ○ 롤)와 schematic(사각형, 모서리 깎인 다각형, 핀과 net) 두 가지다. 표기법 선택은 View 레이어의 몫이며 DSL에는 표기법 정보가 없다.
-- 레이아웃은 ELK `layered`의 결과를 그대로 쓴다. DSL에는 위치, 포트 면, 순서 같은 레이아웃 힌트가 없다.
+- 레이아웃은 ELK `layered`의 결과를 그대로 쓴다. DSL에는 방향, 위치, 포트 면, 순서 같은 레이아웃 힌트가 없다. 흐름 방향은 렌더러가 결과의 가로세로 비율로 고른다(7장).
 - 타입 상속은 없다.
 - 롤의 방향(`initiator` / `responder`)은 항상 명시해야 한다.
 
@@ -481,15 +481,21 @@ View는 구조 요소를 계층 경로 ID로 참조한다. 경로 ID는 인스�
 
 ### ELK 입력
 
-옵션은 DSL로 정하지 않는 고정값이다.
+옵션은 DSL로 정하지 않는다. `elk.direction`만 아래 규칙으로 고르고 나머지는 고정값이다.
 
 | 옵션 | 값 |
 |---|---|
 | `elk.algorithm` | `layered` |
-| `elk.direction` | `RIGHT` |
+| `elk.direction` | `RIGHT`. 그 결과가 2:1보다 넓으면 `DOWN` |
 | `elk.edgeRouting` | `ORTHOGONAL` |
 | `elk.hierarchyHandling` | `INCLUDE_CHILDREN` |
 | `elk.portConstraints` | `FREE` |
+| `elk.layered.cycleBreaking.strategy` | `DEPTH_FIRST`. root와 각 composite 노드에 준다 |
+| `elk.padding` (root) | 네 면 모두 24 (SVG 여백과 같은 값) |
+
+방향은 다음과 같이 고른다. 먼저 `RIGHT`로 배치해 root의 width·height(패딩 포함)를 본다. width > height × 2면 `DOWN`(위에서 아래로)으로 다시 배치한 결과를 쓰고, `DOWN` 결과의 비율은 따지지 않는다. 그 밖에는(정확히 2:1 포함) `RIGHT` 결과를 그대로 쓴다. 방향은 테마와 무관해 라이트, 다크, 내보내기의 배치가 같다.
+
+바깥에서 들어오는 연결이 없는 순환은 그 안에서 먼저 선언한 인스턴스(컴포넌트나 커넥터)에서 시작한다. composite 안의 순환도 같다.
 
 그래프는 다음과 같이 만든다.
 
@@ -498,7 +504,7 @@ View는 구조 요소를 계층 경로 ID로 참조한다. 경로 ID는 인스�
 - attachment는 엣지이고 방향은 롤이 정한다. **initiator 롤이면 포트 → 롤, responder 롤이면 롤 → 포트**다. 그래서 그래프는 initiator 컴포넌트 → 커넥터 → responder 컴포넌트 방향으로 흐른다.
 - `bind`는 composite의 hierarchical port와 내부 포트 사이의 엣지다. 바깥 포트의 바깥쪽 attachment가 모두 responder 롤이면 바깥 → 안쪽, 모두 initiator 롤이면 안쪽 → 바깥이다. 바깥 포트에 attachment가 없거나 두 방향이 섞여 있으면 내부 포트의 attachment로 같은 판단을 하고, 그래도 정해지지 않으면 바깥 → 안쪽으로 둔다.
 
-`portConstraints`를 `FREE`로 두면 ELK가 엣지 방향을 보고 포트 면을 고른다. 들어오는 엣지만 있는 포트는 WEST, 나가는 엣지만 있는 포트는 EAST에 붙는다. `FIXED_SIDE`나 `FIXED_ORDER`는 모든 포트에 `port.side`(와 `port.index`)를 지정해야 하므로 쓰지 않는다.
+`portConstraints`를 `FREE`로 두면 ELK가 엣지 방향을 보고 포트 면을 고른다. 들어오는 엣지만 있는 포트는 `RIGHT`에서 WEST, `DOWN`에서 NORTH에 붙고, 나가는 엣지만 있는 포트는 `RIGHT`에서 EAST, `DOWN`에서 SOUTH에 붙는다. `FIXED_SIDE`나 `FIXED_ORDER`는 모든 포트에 `port.side`(와 `port.index`)를 지정해야 하므로 쓰지 않는다.
 
 ## 8. 진단 코드
 
