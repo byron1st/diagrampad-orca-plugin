@@ -1,0 +1,1 @@
+import{t as e}from"./start-DaZrkjTm.js";e(`plantuml`);

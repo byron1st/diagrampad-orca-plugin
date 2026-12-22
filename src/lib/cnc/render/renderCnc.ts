@@ -3,7 +3,7 @@ import { sanitizeSvg } from "../../sanitizeSvg";
 import type { Diagnostic, RenderOutcome } from "../../syntax";
 import { parseCnc } from "../parse";
 import { loadElk, type ElkLoader } from "./elkLoader";
-import { buildElkGraph } from "./graph";
+import { layoutCnc } from "./layout";
 import { canvasMeasure, type Measure } from "./measure";
 import { buildSvgDocument } from "./svg";
 import { cncFonts, loadCncFonts, type Fonts } from "./theme";
@@ -33,9 +33,7 @@ export async function renderCncWith(code: string, scheme: DiagramScheme, deps: C
     if (!model) return { ok: false, diagnostics };
     warnings = diagnostics;
     await deps.loadFonts?.(code);
-    const graph = buildElkGraph(model, deps.measure);
-    const elk = await deps.loadElk();
-    const layout = await elk.layout(graph);
+    const layout = await layoutCnc(model, deps.measure, deps.loadElk);
     const svg = sanitizeSvg(buildSvgDocument(model, layout, deps.fonts, scheme));
     return { ok: true, svg, ms: Math.round(performance.now() - started), diagnostics, scheme };
   } catch (error: unknown) {
