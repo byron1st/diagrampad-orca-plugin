@@ -161,6 +161,8 @@ test("the dark style paints the dark palette, per diagram type, and never with a
   expect(DARK_STYLE).toContain(`skinparam NoteBackgroundColor ${PALETTES.dark.noteBg}`);
   expect(DARK_STYLE).toContain(`  task { BackgroundColor ${PALETTES.dark.series[0].fill}; LineColor ${PALETTES.dark.series[0].stroke} }`);
   expect(DARK_STYLE.join("\n")).toContain("componentDiagram, usecaseDiagram, deploymentDiagram, stateDiagram, objectDiagram {");
+  // Actors and the other participant figures otherwise keep PlantUML's near-black lines, which vanish on the dark paper.
+  expect(DARK_STYLE).toContain(`  actor, boundary, control, entity, database, queue, collections { BackGroundColor ${PALETTES.dark.paper}; LineColor ${PALETTES.dark.stroke} }`);
   // A global (unindented, not inside a diagram type) element style erases the class and interface icon colors, and a global root LineColor draws a border around a title.
   expect(DARK_STYLE.filter((line) => /^(?:element|root)\s*\{/i.test(line))).toEqual([]);
 });
