@@ -15,6 +15,7 @@ Thumbs.db
 
 # Local verification skill. Orca plugin validation fails when it is part of the plugin tree.
 .agents/skills/verify-diagrampad/
+.agents/skills/release-diagrampad/
 
 # Env / secrets
 .env
