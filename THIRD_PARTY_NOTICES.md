@@ -40,17 +40,17 @@ SOFTWARE.
 
 | Package | Version | License |
 | --- | --- | --- |
-| @babel/runtime | 7.29.10 | MIT |
+| @babel/runtime | 7.29.20 | MIT |
 | @codemirror/autocomplete | 6.20.4 | MIT |
-| @codemirror/commands | 6.11.1 | MIT |
+| @codemirror/commands | 6.11.2 | MIT |
 | @codemirror/language | 6.13.1 | MIT |
-| @codemirror/lint | 6.9.7 | MIT |
-| @codemirror/search | 6.7.2 | MIT |
+| @codemirror/lint | 6.9.8 | MIT |
+| @codemirror/search | 6.7.3 | MIT |
 | @codemirror/state | 6.7.6 | MIT |
 | @codemirror/streamparser | 6.0.0 | MIT |
 | @codemirror/theme-one-dark | 6.1.3 | MIT |
-| @codemirror/view | 6.43.15 | MIT |
-| @lezer/common | 1.5.5 | MIT |
+| @codemirror/view | 6.44.3 | MIT |
+| @lezer/common | 1.5.7 | MIT |
 | @lezer/highlight | 1.2.5 | MIT |
 | @marijn/find-cluster-break | 1.0.4 | MIT |
 | @mermaid-js/core | 13.0.0 | MIT |
@@ -93,8 +93,8 @@ SOFTWARE.
 | @mermaid-js/plugin-math | 13.0.0 | MIT |
 | @mermaid-js/shared | 13.0.0 | MIT |
 | @plantuml/core | 1.2026.10 | MIT |
-| @uiw/codemirror-extensions-basic-setup | 4.25.12 | MIT |
-| @uiw/react-codemirror | 4.25.12 | MIT |
+| @uiw/codemirror-extensions-basic-setup | 4.25.15 | MIT |
+| @uiw/react-codemirror | 4.25.15 | MIT |
 | crelt | 1.0.7 | MIT |
 | elkjs | 0.12.2 | EPL-2.0 OR GPL-3.0-or-later |
 | mermaid | 13.0.0 | MIT |
@@ -103,12 +103,12 @@ SOFTWARE.
 | react-zoom-pan-pinch | 4.2.0 | MIT |
 | roughjs | 4.6.6 | MIT |
 | scheduler | 0.28.0 | MIT |
-| style-mod | 4.1.4 | MIT |
+| style-mod | 4.1.5 | MIT |
 | w3c-keyname | 2.2.8 | MIT |
 
 ## License texts
 
-### @babel/runtime@7.29.10 (MIT)
+### @babel/runtime@7.29.20 (MIT)
 
 ```text
 MIT License
@@ -161,7 +161,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### @codemirror/commands@6.11.1 (MIT)
+### @codemirror/commands@6.11.2 (MIT)
 
 ```text
 MIT License
@@ -213,7 +213,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### @codemirror/lint@6.9.7 (MIT)
+### @codemirror/lint@6.9.8 (MIT)
 
 ```text
 MIT License
@@ -239,7 +239,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### @codemirror/search@6.7.2 (MIT)
+### @codemirror/search@6.7.3 (MIT)
 
 ```text
 MIT License
@@ -343,7 +343,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### @codemirror/view@6.43.15 (MIT)
+### @codemirror/view@6.44.3 (MIT)
 
 ```text
 MIT License
@@ -369,7 +369,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### @lezer/common@1.5.5 (MIT)
+### @lezer/common@1.5.7 (MIT)
 
 ```text
 MIT License
@@ -2169,13 +2169,13 @@ SOFTWARE.
  */
 ```
 
-### @uiw/codemirror-extensions-basic-setup@4.25.12 (MIT)
+### @uiw/codemirror-extensions-basic-setup@4.25.15 (MIT)
 
 ```text
 (no license file shipped; see the package repository)
 ```
 
-### @uiw/react-codemirror@4.25.12 (MIT)
+### @uiw/react-codemirror@4.25.15 (MIT)
 
 ```text
 (no license file shipped; see the package repository)
@@ -2884,7 +2884,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### style-mod@4.1.4 (MIT)
+### style-mod@4.1.5 (MIT)
 
 ```text
 Copyright (C) 2018 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
