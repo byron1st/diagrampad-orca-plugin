@@ -100,7 +100,7 @@ SOFTWARE.
 | mermaid | 13.0.0 | MIT |
 | react | 19.3.1 | MIT |
 | react-dom | 19.3.1 | MIT |
-| react-zoom-pan-pinch | 4.2.0 | MIT |
+| react-zoom-pan-pinch | 4.4.0 | MIT |
 | roughjs | 4.6.6 | MIT |
 | scheduler | 0.28.0 | MIT |
 | style-mod | 4.1.5 | MIT |
@@ -2806,7 +2806,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### react-zoom-pan-pinch@4.2.0 (MIT)
+### react-zoom-pan-pinch@4.4.0 (MIT)
 
 ```text
 MIT License
