@@ -61,3 +61,22 @@ export function sanitizeSvg(doc: Document): string {
   }
   return new XMLSerializer().serializeToString(root);
 }
+
+/**
+ * Removes the images of an SVG string that are not inline data, and returns their addresses. Mermaid draws an `img:` node
+ * with whatever address its author wrote, so the preview, and later an exported file, would load it from the network.
+ */
+export function removeExternalImages(svg: string): { svg: string; removed: string[] } {
+  // Mermaid escapes label text, so this finds elements only; most diagrams have none and stay byte for byte.
+  if (!svg.includes("<image")) return { svg, removed: [] };
+  const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
+  if (doc.getElementsByTagName("parsererror").length > 0) throw new Error("The renderer returned malformed SVG");
+  const removed: string[] = [];
+  for (const image of doc.querySelectorAll("image")) {
+    const external = [...image.attributes].find((attr) => attr.localName === "href" && !isSafeReference(image, attr.value));
+    if (!external) continue;
+    removed.push(external.value);
+    image.remove();
+  }
+  return removed.length > 0 ? { svg: new XMLSerializer().serializeToString(doc.documentElement), removed } : { svg, removed };
+}

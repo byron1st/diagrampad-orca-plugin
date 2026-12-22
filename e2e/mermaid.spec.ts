@@ -195,3 +195,17 @@ for (const [kind, code] of [
     await expect.poll(() => page.evaluate(() => window.__diagramPadDev?.saved.map((s) => s.mimeType))).toEqual(["image/svg+xml", "image/png"]);
   });
 }
+
+test("an image node with an outside address loads nothing, warns, and leaves no address in the saved SVG", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await openEditor(page, "mermaid", { text: 'flowchart TD\n  A@{ img: "https://example.com/i.png", label: "Logo" } --> B\n' });
+  await rendered(page);
+  await expect(status(page).getByText("1 warning")).toHaveAttribute("title", /example\.com/);
+  await expect(previewSvg(page).locator("image")).toHaveCount(0);
+  await expect(previewSvg(page)).toContainText("Logo");
+  // The shared fixture fails the test on any request outside localhost.
+  await page.getByRole("button", { name: "Export" }).click();
+  await page.getByRole("menuitem", { name: /SVG file/ }).click();
+  await expect.poll(() => page.evaluate(() => window.__diagramPadDev?.saved.length)).toBe(1);
+  expect(await page.evaluate(() => String(window.__diagramPadDev?.saved[0]?.data ?? ""))).not.toContain("example.com");
+});

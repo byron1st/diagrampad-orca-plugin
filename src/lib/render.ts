@@ -4,6 +4,7 @@ import mermaid, { MermaidError, type InitializeConfig, type MermaidConfig, type 
 import { builtinClassDefs } from "./builtinClasses";
 import { diagramFontFamily, loadDiagramFont } from "./diagramFont";
 import { diagramPadConfig, withFontFamily, type DiagramScheme } from "./diagramTheme";
+import { removeExternalImages } from "./sanitizeSvg";
 import type { Diagnostic, RenderOutcome, SourcePosition } from "./syntax";
 
 /**
@@ -122,8 +123,10 @@ async function renderUnit(code: string, scheme: DiagramScheme): Promise<RenderOu
     // Refuses a block over the edge limit here, for the same reason.
     if (options) await mermaid.prepare(code, options);
     // The built-in classes are added only after parse() accepted the source, so error lines are the source's own.
-    const { svg, warnings } = await draw(`diagrampad-${counter}`, code, builtinClassDefs(code, diagramType, drawn), options);
-    return { ok: true, svg, ms: Math.round(performance.now() - started), diagnostics: toWarnings(code, warnings), scheme: drawn };
+    const { svg: drawing, warnings } = await draw(`diagrampad-${counter}`, code, builtinClassDefs(code, diagramType, drawn), options);
+    const { svg, removed } = removeExternalImages(drawing);
+    const imageWarnings = removed.map((url): Diagnostic => ({ severity: "warning", message: `The image "${url}" is not shown: only inline images (data:image/…) are drawn.` }));
+    return { ok: true, svg, ms: Math.round(performance.now() - started), diagnostics: [...toWarnings(code, warnings), ...imageWarnings], scheme: drawn };
   } catch (error: unknown) {
     console.error("Mermaid render failed", error);
     return { ok: false, diagnostics: [toDiagnostic(error)] };

@@ -128,3 +128,19 @@ test.each([
     expect(await renderMermaid(code, scheme)).toMatchObject({ ok: true, diagnostics: [] });
   }
 });
+
+test.each(["https://example.com/i.png", "HTTP://example.com/i.png", "images/i.png"])("an image node's %s is left out of the SVG with a warning, and the rest is drawn", async (url) => {
+  const result = await renderMermaid(`flowchart TD\n  A@{ img: "${url}", label: "Logo" } --> B[Next]`, "light");
+  expect(result).toMatchObject({ ok: true, diagnostics: [{ severity: "warning", message: expect.stringContaining(url) }] });
+  const svg = result.ok ? result.svg : "";
+  expect(svg).not.toContain("<image");
+  expect(svg).not.toContain(url);
+  expect(svg).toContain("Logo");
+  expect(svg).toContain("Next");
+});
+
+test("an image node with inline data keeps its image, without a warning", async () => {
+  const data = "data:image/png;base64,iVBORw0KGgo=";
+  const result = await renderMermaid(`flowchart TD\n  A@{ img: "${data}", label: "Logo" }`, "light");
+  expect(result).toMatchObject({ ok: true, diagnostics: [], svg: expect.stringContaining(`href="${data}"`) });
+});
