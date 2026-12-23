@@ -1,5 +1,6 @@
 import type { ElkNode } from "elkjs/lib/elk-api";
 import type { CncModel } from "../model";
+import { restoreLines } from "./connectorLines";
 import type { ElkLoader } from "./elkLoader";
 import { buildElkGraph } from "./graph";
 import type { Measure } from "./measure";
@@ -14,12 +15,13 @@ export function isTooWide({ width = 0, height = 0 }: { width?: number; height?: 
 
 /**
  * Lays the model out `RIGHT`, and again `DOWN` when that comes out too wide; the `DOWN` result is taken whatever its
- * shape. The first graph is built before ELK is loaded, so a measuring failure never loads it.
+ * shape. Connectors ELK placed as lines come back as nodes, so the result has every instance. The first graph is built before ELK is loaded, so a measuring failure never loads it.
  */
 export async function layoutCnc(model: CncModel, measure: Measure, loadElk: ElkLoader): Promise<ElkNode> {
   const graph = buildElkGraph(model, measure);
   const elk = await loadElk();
   const right = await elk.layout(graph);
+  if (!isTooWide(right)) return restoreLines(model, right, measure, "RIGHT");
   // elkjs fills the graph it is given in place, so the second run needs a fresh one.
-  return isTooWide(right) ? elk.layout(buildElkGraph(model, measure, "DOWN")) : right;
+  return restoreLines(model, await elk.layout(buildElkGraph(model, measure, "DOWN")), measure, "DOWN");
 }
