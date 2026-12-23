@@ -4,7 +4,7 @@ DiagramPad의 Mermaid·PlantUML·C&C 편집 경험(코드 에디터 + 실시간 
 
 ## Tech Stack
 
-- Language: TypeScript (strict), Node.js 26, pnpm 12.17.0 (`packageManager`로 고정)
+- Language: TypeScript (strict), Node.js 26, pnpm 12.30.1 (`packageManager`로 고정)
 - Framework: React 19 + Vite 8 (multi-entry 빌드, 결과물 `editor/`를 커밋)
 - Editor: CodeMirror 6 (`@uiw/react-codemirror`)
 - Diagram rendering: `mermaid` `13.0.0`과 `@mermaid-js/plugin-hand-drawn`, `@mermaid-js/plugin-math` `13.0.0`(정확히 고정, 손그림 roughjs와 수식 MathJax는 lazy-load), `@plantuml/core` `1.2026.10`(정확히 고정, TeaVM 빌드, lazy-load), `elkjs` `0.12.2`(정확히 고정, C&C 레이아웃, lazy-load)
