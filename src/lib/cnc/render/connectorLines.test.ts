@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { restoreLines } from "./connectorLines";
 import { loadElk } from "./elkLoader";
 import { buildElkGraph, type Direction } from "./graph";
-import { allNodes, findNode, measure, modelOf } from "./testSupport";
+import { allNodes, findNode, flows, measure, modelOf } from "./testSupport";
 
 const TYPES = "connector K { role a initiator  role b responder }\nconnector Peer { role x initiator  role y initiator }\ncomponent T\n";
 const DIRECTIONS: Direction[] = ["RIGHT", "DOWN"];
@@ -63,14 +63,34 @@ describe.each(DIRECTIONS)("restored lines, %s", (direction) => {
       const [s] = e.sections ?? [];
       const points = [s.startPoint, ...(s.bendPoints ?? []), s.endPoint];
       for (const [i, p] of points.slice(1).entries()) expect(Math.min(Math.abs(p.x - points[i].x), Math.abs(p.y - points[i].y)), e.id).toBeLessThan(0.01);
-      for (const id of [e.sources[0], e.targets[0]]) {
+      // As ELK has it: the route starts at the source and ends at the target.
+      for (const [id, p] of [[e.sources[0], s.startPoint], [e.targets[0], s.endPoint]] as const) {
         const port = ports.get(id);
         const x = port?.x ?? Number.NaN;
         const y = port?.y ?? Number.NaN;
-        const touches = [s.startPoint, s.endPoint].some((p) => p.x >= x - 0.01 && p.x <= x + 8.01 && p.y >= y - 0.01 && p.y <= y + 8.01);
-        expect(touches, `${e.id} touches ${id}`).toBe(true);
+        expect(p.x >= x - 0.01 && p.x <= x + 8.01 && p.y >= y - 0.01 && p.y <= y + 8.01, `${e.id} meets ${id}`).toBe(true);
       }
     }
+  });
+
+  test("each attachment line has the direction of its role: port to initiator, responder to port", async () => {
+    const layout = await laidOut(cycle, direction);
+    expect(flows(layout.edges).sort()).toEqual(["A.out -> go.a", "B.out -> back.a", "back.b -> A.in", "go.b -> B.in"]);
+  });
+
+  test("a line that passes the label's middle twice gets its pill on the run through the label", () => {
+    const model = modelOf(`${TYPES}A : T { port p }\nB : T { port p }\nA.p -[k : K]-> B.p`);
+    const at = (m: number, c: number) => (direction === "RIGHT" ? { x: m, y: c } : { x: c, y: m });
+    // Out along 50, past the label's middle at 250, and back through the label, which is centered on 200.
+    const points = [at(0, 50), at(500, 50), at(500, 200), at(0, 200)];
+    const size = direction === "RIGHT" ? { width: 200, height: 40 } : { width: 40, height: 200 };
+    const edge = { id: "line:k", sources: ["A.p"], targets: ["B.p"], labels: [{ ...at(150, 180), ...size }], sections: [{ id: "s", startPoint: points[0], bendPoints: points.slice(1, 3), endPoint: points[3] }] };
+    const pill = findNode(restoreLines(model, { id: "root", children: [], edges: [edge] }, measure, direction), "k");
+    const [cross, breadth] = direction === "RIGHT" ? (["y", "height"] as const) : (["x", "width"] as const);
+    expect((pill[cross] ?? Number.NaN) + (pill[breadth] ?? Number.NaN) / 2).toBe(200);
+    // That run goes against the flow, so the initiator is on the far side.
+    const role = (id: string): number => pill.ports?.find((p) => p.id === id)?.[main] ?? Number.NaN;
+    expect(role("k.a")).toBeGreaterThan(role("k.b"));
   });
 
   test("a junction on a shared port stays on one of the lines", async () => {

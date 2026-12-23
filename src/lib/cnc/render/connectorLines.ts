@@ -101,12 +101,26 @@ function isOn(p: ElkPoint, a: ElkPoint, b: ElkPoint): boolean {
   return within("x") && within("y");
 }
 
-/** An attachment line along `points`, with the junctions that lie on it. */
-function attachmentLine(end: End, points: ElkPoint[], junctions: readonly ElkPoint[]): ElkExtendedEdge {
+/**
+ * Index of the straight run that carries the label: a run along the flow past `middle`, the label's center. A line that
+ * doubles back passes `middle` more than once, so the run nearest to the label's center across the flow is the one.
+ */
+function labelRun(path: readonly ElkPoint[], { main, cross }: Axes, middle: number, center: number): number {
+  let best = -1;
+  for (const [i, p] of path.slice(0, -1).entries()) {
+    const next = path[i + 1];
+    const passes = Math.abs(p[cross] - next[cross]) < EPSILON && Math.min(p[main], next[main]) < middle && Math.max(p[main], next[main]) > middle;
+    if (passes && (best === -1 || Math.abs(p[cross] - center) < Math.abs(path[best][cross] - center))) best = i;
+  }
+  return best;
+}
+
+/** An attachment line along `points`, which run from `source` to `target`, with the junctions that lie on it. */
+function attachmentLine(end: End, [source, target]: [string, string], points: ElkPoint[], junctions: readonly ElkPoint[]): ElkExtendedEdge {
   const id = attachmentEdgeId({ port: end.port, role: end.role.id });
   const section: ElkEdgeSection = { id: `${id}:0`, startPoint: points[0], bendPoints: points.slice(1, -1), endPoint: points[points.length - 1] };
   const junctionPoints = junctions.filter((j) => points.slice(1).some((p, i) => isOn(j, points[i], p)));
-  return { id, sources: [end.port], targets: [end.role.id], sections: [section], junctionPoints };
+  return { id, sources: [source], targets: [target], sections: [section], junctionPoints };
 }
 
 /** The role's symbol against the pill at `at` (its corner), and its name where ELK would put it: outside, beside the line. */
@@ -125,14 +139,11 @@ function restoreLine({ connector, from, to }: Line, edge: ElkExtendedEdge, measu
   const label = edge.labels?.[0];
   const start = label?.[main];
   const extent = label?.[length];
-  if (start === undefined || extent === undefined) throw new Error(`ELK returned no place for connector ${connector.id}`);
+  const side = label?.[cross];
+  const thickness = label?.[breadth];
+  if (start === undefined || extent === undefined || side === undefined || thickness === undefined) throw new Error(`ELK returned no place for connector ${connector.id}`);
   const path = (edge.sections ?? []).flatMap((s) => [s.startPoint, ...(s.bendPoints ?? []), s.endPoint]);
-  const middle = start + extent / 2;
-  // The straight run through the label: every line ELK routes through a centered label passes it along the flow.
-  const run = path.findIndex((p, i) => {
-    const next = path[i + 1];
-    return next !== undefined && Math.abs(p[cross] - next[cross]) < EPSILON && Math.min(p[main], next[main]) < middle && Math.max(p[main], next[main]) > middle;
-  });
+  const run = labelRun(path, AXES[direction], start + extent / 2, side + thickness / 2);
   if (run === -1) throw new Error(`ELK returned no route through connector ${connector.id}`);
 
   // A line against the flow (it closes a cycle) meets the pill from its far side, so its roles change places.
@@ -157,8 +168,8 @@ function restoreLine({ connector, from, to }: Line, edge: ElkExtendedEdge, measu
   return {
     node,
     edges: [
-      attachmentLine(from, [...path.slice(0, run + 1), at(enter, axis)], junctions),
-      attachmentLine(to, [at(leave, axis), ...path.slice(run + 1)], junctions),
+      attachmentLine(from, [from.port, from.role.id], [...path.slice(0, run + 1), at(enter, axis)], junctions),
+      attachmentLine(to, [to.role.id, to.port], [at(leave, axis), ...path.slice(run + 1)], junctions),
     ],
   };
 }
