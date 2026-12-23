@@ -24,15 +24,15 @@ test("the root carries the five fixed options of DSL 7 (plus absolute coordinate
   expect(graph.layoutOptions).toEqual(ROOT_OPTIONS);
 });
 
-test("nodes, ports and composite children", () => {
+test("nodes, ports and composite children: only connectors joining more than two ports are nodes", () => {
   const nodes = allNodes(graph).slice(1);
   expect(nodes.map((n) => n.id).sort()).toEqual(
     [
-      "WebClient", "Gateway", "AuthSvc", "OrderSvc", "OrderSvc/OrderAPI", "OrderSvc/OrderCore", "OrderSvc/OutboxRelay", "OrderSvc/C8", "OrderSvc/C9",
-      "OrderDB", "PaymentSvc", "NotificationSvc", "InventorySvc", "Admin", "C1", "C2", "C3", "C4", "C5", "C6", "C7", "audit",
+      "WebClient", "Gateway", "AuthSvc", "OrderSvc", "OrderSvc/OrderAPI", "OrderSvc/OrderCore", "OrderSvc/OutboxRelay",
+      "OrderDB", "PaymentSvc", "NotificationSvc", "InventorySvc", "Admin", "C6", "C7",
     ].sort(),
   );
-  expect(find(graph, "OrderSvc").children?.map((n) => n.id)).toEqual(["OrderSvc/OrderAPI", "OrderSvc/OrderCore", "OrderSvc/OutboxRelay", "OrderSvc/C8", "OrderSvc/C9"]);
+  expect(find(graph, "OrderSvc").children?.map((n) => n.id)).toEqual(["OrderSvc/OrderAPI", "OrderSvc/OrderCore", "OrderSvc/OutboxRelay"]);
   expect(find(graph, "OrderSvc").width).toBeUndefined();
   expect(find(graph, "Gateway").ports?.map((p) => p.id)).toEqual(["Gateway.tokens", "Gateway.public", "Gateway.orders", "Gateway.auth"]);
   expect(find(graph, "OrderDB").ports?.map((p) => p.id)).toEqual(["OrderDB.sql"]);
@@ -41,24 +41,16 @@ test("nodes, ports and composite children", () => {
   expect(new Set(ids).size).toBe(ids.length);
 });
 
-test("23 attachment edges (17 in the original chart + the 2 of audit at the top level, 4 in OrderSvc), directed by the role", () => {
+test("a connector between two ports is one edge, initiator to responder; the rest keep their attachment edges", () => {
   const order = find(graph, "OrderSvc");
-  expect(attachments(graph.edges)).toHaveLength(17 + 2);
-  expect(attachments(order.edges)).toHaveLength(4);
-  expect(attachments(graph.edges).length + attachments(order.edges).length).toBe(23);
   const top = flows(graph.edges);
-  expect(top).toContain("Gateway.orders -> C2.caller");
-  expect(top).toContain("C2.callee -> OrderSvc.api");
+  // C6 has 4 attachments and C7 has 3; C1 to C5 and audit are lines.
+  expect(attachments(graph.edges)).toHaveLength(4 + 3 + 6);
+  expect(top).toContain("Gateway.orders -> OrderSvc.api");
+  expect(top).toContain("Admin.api -> AuthSvc.verify");
   expect(top).toContain("C6.subscriber -> NotificationSvc.events");
   expect(top).toContain("OrderSvc.events -> C6.publisher");
-  expect(top).toContain("Admin.api -> audit.writer");
-  expect(top).toContain("audit.log -> AuthSvc.verify");
-  expect(flows(attachments(order.edges))).toEqual([
-    "OrderSvc/OrderAPI.cmd -> OrderSvc/C8.caller",
-    "OrderSvc/C8.callee -> OrderSvc/OrderCore.cmd",
-    "OrderSvc/OrderCore.outbox -> OrderSvc/C9.producer",
-    "OrderSvc/C9.consumer -> OrderSvc/OutboxRelay.outbox",
-  ]);
+  expect(flows(attachments(order.edges))).toEqual(["OrderSvc/OrderAPI.cmd -> OrderSvc/OrderCore.cmd", "OrderSvc/OrderCore.outbox -> OrderSvc/OutboxRelay.outbox"]);
 });
 
 test("four bind edges in the composite's own edge list, directed by DSL 7", () => {
