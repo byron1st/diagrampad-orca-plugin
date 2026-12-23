@@ -2,6 +2,7 @@ import type { ElkExtendedEdge, ElkNode, ElkPoint } from "elkjs/lib/elk-api";
 import { expect, test } from "vitest";
 import { pngSize, prepareSvg } from "../../export";
 import { sanitizeSvg } from "../../sanitizeSvg";
+import { restoreLines } from "./connectorLines";
 import { loadElk } from "./elkLoader";
 import { buildElkGraph, isBindEdge } from "./graph";
 import { buildSvgDocument, labelAnchor } from "./svg";
@@ -81,7 +82,7 @@ test("a composite type's fill colors the outline too, and nested composites each
 // A port label sits on the owner's outer side; its text reads away from the node.
 test("a west-side port label ends left of its port, an east-side one starts right of it", async () => {
   const m = modelOf("connector K { role a initiator  role b responder }\ncomponent T\nA : T { port out }\nB : T { port in }\nK1 : K\nattach A.out -- K1.a\nattach B.in -- K1.b");
-  const out = new DOMParser().parseFromString(sanitizeSvg(buildSvgDocument(m, await (await loadElk()).layout(buildElkGraph(m, measure)), fonts, "light")), "image/svg+xml");
+  const out = new DOMParser().parseFromString(sanitizeSvg(buildSvgDocument(m, restoreLines(m, await (await loadElk()).layout(buildElkGraph(m, measure)), measure, "RIGHT"), fonts, "light")), "image/svg+xml");
   const at = (id: string) => {
     const g = out.querySelector(`g[data-id="${id}"]`);
     const symbol = g?.querySelector("rect, circle");

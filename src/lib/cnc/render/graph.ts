@@ -1,6 +1,7 @@
 import type { ElkExtendedEdge, ElkNode, ElkPort, LayoutOptions } from "elkjs/lib/elk-api";
 import type { CncAttachment, CncBinding, CncComponent, CncConnector, CncModel, CncNode, CncRole, CncStyle } from "../model";
-import { componentText, connectorText, portText, roleText } from "./labels";
+import { attachmentEdgeId, lineEdge, pillWidth, splitScope } from "./connectorLines";
+import { componentText, portText, roleText } from "./labels";
 import type { Measure } from "./measure";
 import { SIZES, TEXT, labelHeight } from "./theme";
 
@@ -13,6 +14,12 @@ export type Direction = "RIGHT" | "DOWN";
  */
 const CYCLE_BREAKING: LayoutOptions = { "elk.layered.cycleBreaking.strategy": "DEPTH_FIRST" };
 
+/**
+ * Centers a node over what it connects to; the default prefers straight lines, which pulls a parent over its first child.
+ * Each composite carries it too, for its own children.
+ */
+const NODE_PLACEMENT: LayoutOptions = { "elk.layered.nodePlacement.bk.fixedAlignment": "BALANCED" };
+
 /** DSL 7 "ELK input": not set by the DSL. All fixed except the direction, which is the default here. */
 export const ROOT_OPTIONS: LayoutOptions = {
   "elk.algorithm": "layered",
@@ -21,6 +28,7 @@ export const ROOT_OPTIONS: LayoutOptions = {
   "elk.hierarchyHandling": "INCLUDE_CHILDREN",
   "elk.portConstraints": "FREE",
   ...CYCLE_BREAKING,
+  ...NODE_PLACEMENT,
   // The paper's margin, so the root's size is the drawing's size and its aspect ratio can be judged from it.
   "elk.padding": `[top=${SIZES.margin},left=${SIZES.margin},bottom=${SIZES.margin},right=${SIZES.margin}]`,
   // Absolute coordinates for every shape and edge, so the drawing needs no parent offsets.
@@ -46,8 +54,6 @@ function roleIndex(nodes: readonly CncNode[], into: Map<string, Role>): Map<stri
   }
   return into;
 }
-
-const attachmentEdgeId = (a: CncAttachment): string => `${a.port}--${a.role}`;
 
 /** Attachment edge: an initiator role is entered from the port, a responder role leaves to the port. */
 function attachmentEdge(a: CncAttachment, roles: Map<string, Role>): ElkExtendedEdge {
@@ -122,19 +128,20 @@ function componentNode(c: CncComponent, outside: readonly CncAttachment[], roles
   node.layoutOptions = {
     ...node.layoutOptions,
     ...CYCLE_BREAKING,
+    ...NODE_PLACEMENT,
     "elk.padding": `[top=${top},left=${side},bottom=${bottom},right=${side}]`,
     "elk.nodeSize.constraints": "MINIMUM_SIZE",
     // elkjs 0.12.2 reads a compound node's minimum as (height, width) when it runs DOWN; leaf minimums and paddings are read as written.
     "elk.nodeSize.minimum": direction === "DOWN" ? `(0, ${minWidth})` : `(${minWidth}, 0)`,
   };
-  node.children = c.children.map((child) => nodeOf(child, c.attachments, roles, measure, direction));
-  node.edges = [...c.attachments.map((a) => attachmentEdge(a, roles)), ...c.bindings.map((b) => bindingEdge(b, outside, c.attachments, roles))];
+  const inner = scopeGraph(c, roles, measure, direction);
+  node.children = inner.children;
+  node.edges = [...inner.edges, ...c.bindings.map((b) => bindingEdge(b, outside, c.attachments, roles))];
   return node;
 }
 
 function connectorNode(c: CncConnector, measure: Measure): ElkNode {
-  const width = Math.max(SIZES.connectorWidth, Math.ceil(measure(connectorText(c), TEXT.header)) + SIZES.connectorHeight);
-  return { id: c.id, ports: ports(c, measure), layoutOptions: { "elk.portLabels.placement": "OUTSIDE", ...leafSize(width, SIZES.connectorHeight) } };
+  return { id: c.id, ports: ports(c, measure), layoutOptions: { "elk.portLabels.placement": "OUTSIDE", ...leafSize(pillWidth(c, measure), SIZES.connectorHeight) } };
 }
 
 /** `scope` holds the attachments of the scope that contains this node (a composite's bind needs the outer port's attachments). */
@@ -142,9 +149,20 @@ function nodeOf(node: CncNode, scope: readonly CncAttachment[], roles: Map<strin
   return node.kind === "component" ? componentNode(node, scope, roles, measure, direction) : connectorNode(node, measure);
 }
 
+/** The nodes and edges of one scope. A connector between two ports is one edge (`connectorLines.ts`), any other is a node. */
+function scopeGraph(scope: Pick<CncComponent, "children" | "attachments">, roles: Map<string, Role>, measure: Measure, direction: Direction): { children: ElkNode[]; edges: ElkExtendedEdge[] } {
+  const { nodes, attachments, lines } = splitScope(scope);
+  return {
+    // A bind is directed by all attachments of the outer port, those on lines included.
+    children: nodes.map((n) => nodeOf(n, scope.attachments, roles, measure, direction)),
+    edges: [...attachments.map((a) => attachmentEdge(a, roles)), ...lines.map((l) => lineEdge(l, measure, direction))],
+  };
+}
+
 /**
- * The ELK graph of the model (DSL 7): instances are nodes, composites hold their children, ports and roles are ELK
- * ports of their owner, attachments and binds are edges. An attachment sits in the edge list of the scope that
+ * The ELK graph of the model (DSL 7): components are nodes, composites hold their children, ports and roles are ELK
+ * ports of their owner, attachments and binds are edges. A connector that joins two ports is a labelled edge between
+ * them, any other a node; `restoreLines` undoes that in the result. An attachment sits in the edge list of the scope that
  * declares it, a bind in its composite's own list.
  */
 export function buildElkGraph(model: CncModel, measure: Measure, direction: Direction = "RIGHT"): ElkNode {
@@ -152,8 +170,7 @@ export function buildElkGraph(model: CncModel, measure: Measure, direction: Dire
   return {
     id: "root",
     layoutOptions: { ...ROOT_OPTIONS, "elk.direction": direction },
-    children: model.children.map((n) => nodeOf(n, model.attachments, roles, measure, direction)),
-    edges: model.attachments.map((a) => attachmentEdge(a, roles)),
+    ...scopeGraph(model, roles, measure, direction),
   };
 }
 

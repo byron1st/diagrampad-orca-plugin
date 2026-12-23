@@ -97,3 +97,17 @@ describe("a cycle nothing enters starts at its first declared instance", () => {
     expect((await renderOk(source)).svg).toBe((await renderOk(source)).svg);
   });
 });
+
+test.each<[string, string, (hub: string) => string]>([
+  ["at the top level", "", (h) => h],
+  ["inside a composite", "P/", (h) => h.replace(/^(connector.*\ncomponent T\n)([\s\S]*)$/, "$1P : T {\n$2\n}")],
+])("a hub sits over the middle of its leaves, %s", async (_name, prefix, wrap) => {
+  const elk = await loadElk();
+  const layout = await elk.layout(buildElkGraph(modelOf(wrap(hub(4))), measure, "DOWN"));
+  const center = (id: string): number => {
+    const n = findNode(layout, prefix + id);
+    return (n.x ?? Number.NaN) + (n.width ?? Number.NaN) / 2;
+  };
+  const leaves = [0, 1, 2, 3].map((i) => center(`S${i}`));
+  expect(Math.abs(center("Hub") - (Math.min(...leaves) + Math.max(...leaves)) / 2)).toBeLessThan(SIZES.componentWidth / 2);
+});

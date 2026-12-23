@@ -491,17 +491,22 @@ View는 구조 요소를 계층 경로 ID로 참조한다. 경로 ID는 인스�
 | `elk.hierarchyHandling` | `INCLUDE_CHILDREN` |
 | `elk.portConstraints` | `FREE` |
 | `elk.layered.cycleBreaking.strategy` | `DEPTH_FIRST`. root와 각 composite 노드에 준다 |
+| `elk.layered.nodePlacement.bk.fixedAlignment` | `BALANCED`. root와 각 composite 노드에 준다 |
 | `elk.padding` (root) | 네 면 모두 24 (SVG 여백과 같은 값) |
 
 방향은 다음과 같이 고른다. 먼저 `RIGHT`로 배치해 root의 width·height(패딩 포함)를 본다. width > height × 2면 `DOWN`(위에서 아래로)으로 다시 배치한 결과를 쓰고, `DOWN` 결과의 비율은 따지지 않는다. 그 밖에는(정확히 2:1 포함) `RIGHT` 결과를 그대로 쓴다. 방향은 테마와 무관해 라이트, 다크, 내보내기의 배치가 같다.
 
-바깥에서 들어오는 연결이 없는 순환은 그 안에서 먼저 선언한 인스턴스(컴포넌트나 커넥터)에서 시작한다. composite 안의 순환도 같다.
+바깥에서 들어오는 연결이 없는 순환은 그 안에서 먼저 선언한 노드에서 시작한다. 엣지로 배치하는 커넥터는 시작점이 되지 않고, 순환을 닫는 커넥터는 흐름을 거슬러 두 컴포넌트 사이에 놓인다. composite 안의 순환도 같다.
+
+노드는 연결된 노드들의 가운데에 오도록 놓는다(`BALANCED`). ELK 기본값은 선을 곧게 펴는 쪽을 우선해서 부모가 한쪽 자식 위로 쏠린다. 대신 선이 꺾이는 곳은 늘어난다.
 
 그래프는 다음과 같이 만든다.
 
-- 컴포넌트 인스턴스와 커넥터 인스턴스는 노드다. composite는 하위 인스턴스를 자식으로 가진 노드다.
-- 포트와 롤은 소유 노드의 ELK 포트다.
-- attachment는 엣지이고 방향은 롤이 정한다. **initiator 롤이면 포트 → 롤, responder 롤이면 롤 → 포트**다. 그래서 그래프는 initiator 컴포넌트 → 커넥터 → responder 컴포넌트 방향으로 흐른다.
+- 컴포넌트 인스턴스는 노드다. composite는 하위 인스턴스를 자식으로 가진 노드다.
+- 두 포트를 잇는 커넥터는 노드가 아니라 포트 → 포트 엣지 하나다. 롤이 정확히 2개이고, 롤마다 attachment가 1개이며, 양 끝이 서로 다른 컴포넌트인 경우다. 엣지는 initiator 쪽에서 responder 쪽으로 향하고, 두 롤의 방향이 같으면 롤 선언 순서를 따른다. pill과 두 롤이 들어갈 자리는 엣지 가운데의 inline 라벨로 잡는다. 배치가 끝나면 라벨 자리에 pill과 롤을 놓고 엣지를 attachment 선 두 개로 나누므로, 그림의 표기는 노드일 때와 같다.
+- 그 밖의 커넥터(롤이 3개 이상, 한 롤에 attachment가 여럿, 연결이 덜 된 것, 한 컴포넌트에 양 끝이 붙은 것)는 노드다.
+- 포트와 노드인 커넥터의 롤은 소유 노드의 ELK 포트다.
+- 노드인 커넥터의 attachment는 엣지이고 방향은 롤이 정한다. **initiator 롤이면 포트 → 롤, responder 롤이면 롤 → 포트**다. 그래서 그래프는 initiator 컴포넌트 → 커넥터 → responder 컴포넌트 방향으로 흐른다.
 - `bind`는 composite의 hierarchical port와 내부 포트 사이의 엣지다. 바깥 포트의 바깥쪽 attachment가 모두 responder 롤이면 바깥 → 안쪽, 모두 initiator 롤이면 안쪽 → 바깥이다. 바깥 포트에 attachment가 없거나 두 방향이 섞여 있으면 내부 포트의 attachment로 같은 판단을 하고, 그래도 정해지지 않으면 바깥 → 안쪽으로 둔다.
 
 `portConstraints`를 `FREE`로 두면 ELK가 엣지 방향을 보고 포트 면을 고른다. 들어오는 엣지만 있는 포트는 `RIGHT`에서 WEST, `DOWN`에서 NORTH에 붙고, 나가는 엣지만 있는 포트는 `RIGHT`에서 EAST, `DOWN`에서 SOUTH에 붙는다. `FIXED_SIDE`나 `FIXED_ORDER`는 모든 포트에 `port.side`(와 `port.index`)를 지정해야 하므로 쓰지 않는다.
